@@ -4,6 +4,7 @@ import Link from "next/link";
 import { Search, Sparkles } from "lucide-react";
 import HeaderAccountLink from "@/components/layout/HeaderAccountLink";
 import HeaderCartLink from "@/components/layout/HeaderCartLink";
+import MobileNavigation from "@/components/layout/MobileNavigation";
 import LanguageSwitcher from "@/components/layout/LanguageSwitcher";
 import { localizePath } from "@/lib/i18n/config";
 import { getMessages } from "@/lib/i18n/messages";
@@ -110,6 +111,13 @@ export default async function SiteHeader({
           <HeaderAccountLink context={context} locale={locale} />
         </div>
       </div>
+      <MobileNavigation locale={locale} items={[
+        { href: localizePath("/smart-merch", locale), label: "Smart Merch" },
+        { href: localizePath("/categorias", locale), label: messages.categories },
+        { href: localizePath("/blog", locale), label: messages.guides },
+        { href: localizePath("/ajuda", locale), label: messages.help },
+        { href: localizePath("/pesquisa", locale), label: messages.search },
+      ]} />
     </header>
   );
 }

@@ -123,6 +123,7 @@ export default function HeaderAccountLink({
       )}
       <Link
         href={href}
+        aria-label={label}
         onClick={async (event) => {
           if (account !== "guest" || isCustomerContext) return;
           event.preventDefault();
@@ -135,10 +136,10 @@ export default function HeaderAccountLink({
             setLoginError(true);
           }
         }}
-        className="inline-flex items-center rounded-full bg-[#162334] px-4 py-2 text-sm font-semibold !text-white transition hover:bg-[#24364d]"
+        className="inline-flex items-center rounded-full bg-[#162334] px-3 py-3 sm:px-4 sm:py-2 text-sm font-semibold !text-white transition hover:bg-[#24364d]"
       >
-        <Icon className="mr-2 h-4 w-4 !text-white" aria-hidden="true" />
-        <span className="!text-white">
+        <Icon className="h-4 w-4 sm:mr-2 !text-white" aria-hidden="true" />
+        <span className="sr-only sm:not-sr-only !text-white">
           {loginError
             ? {
                 pt: "Não foi possível guardar. Tenta novamente.",
