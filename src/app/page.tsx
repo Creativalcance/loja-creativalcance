@@ -372,7 +372,7 @@ export default async function HomePage() {
             className="absolute inset-0 -z-10 bg-[radial-gradient(circle_at_82%_12%,rgba(255,106,0,0.20),transparent_28%),radial-gradient(circle_at_16%_78%,rgba(255,255,255,0.08),transparent_30%)]"
           />
 
-          <div className="mx-auto grid w-full max-w-7xl gap-12 px-6 py-14 lg:grid-cols-[0.9fr_1.1fr] lg:items-center lg:py-20">
+          <div className="mx-auto grid w-full max-w-7xl gap-6 px-6 py-8 lg:grid-cols-[0.9fr_1.1fr] lg:items-center lg:py-12">
             <div className="max-w-2xl">
               <p className="inline-flex items-center rounded-full border border-white/15 bg-white/[0.06] px-4 py-2 text-sm text-white/75 backdrop-blur">
                 <Sparkles className="mr-2 h-4 w-4 text-[#ff7a1a]" aria-hidden="true" />
@@ -458,7 +458,7 @@ export default async function HomePage() {
                     key={category.href + index}
                     href={localizePath(category.href, locale)}
                     aria-label={`${messages.explore} ${title}`}
-                    className={`group relative isolate min-h-[27rem] overflow-hidden rounded-[2rem] bg-[#162334] shadow-[0_18px_50px_rgba(22,35,52,0.12)] transition duration-500 hover:-translate-y-1 hover:shadow-[0_28px_70px_rgba(22,35,52,0.22)] md:min-h-[30rem] ${category.layoutClassName}`}
+                    className={`group relative isolate min-h-[15rem] overflow-hidden rounded-[2rem] bg-[#162334] shadow-[0_18px_50px_rgba(22,35,52,0.12)] transition duration-500 hover:-translate-y-1 hover:shadow-[0_28px_70px_rgba(22,35,52,0.22)] md:min-h-[17rem] ${category.layoutClassName}`}
                   >
                     <Image
                       src={category.imageUrl}
@@ -494,7 +494,7 @@ export default async function HomePage() {
               })}
             </div>
 
-            <div className="mt-16 border-t border-[#162334]/10 pt-12 lg:mt-20 lg:pt-16">
+            <div className="mt-8 border-t border-[#162334]/10 pt-6">
               <p className="text-sm font-semibold uppercase tracking-[0.2em] text-[#ff6a00]">
                 {additionalCopy.eyebrow}
               </p>
@@ -502,7 +502,7 @@ export default async function HomePage() {
                 {additionalCopy.title}
               </h2>
 
-              <div className="mt-9 grid gap-5 md:grid-cols-2 lg:grid-cols-12 lg:gap-6">
+              <div className="mt-6 grid grid-cols-2 gap-3 md:grid-cols-4 lg:grid-cols-4">
                 {additionalCategoryCards.map((category) => {
                   const title = category.label[locale];
                   const Icon = category.icon;
@@ -513,8 +513,8 @@ export default async function HomePage() {
                       href={localizePath(category.href, locale)}
                       aria-label={[messages.explore, title].join(" ")}
                       className={[
-                        "group relative isolate min-h-[20rem] overflow-hidden rounded-[1.75rem] bg-[#162334] shadow-[0_16px_45px_rgba(22,35,52,0.10)] transition duration-500 hover:-translate-y-1 hover:shadow-[0_24px_60px_rgba(22,35,52,0.20)] md:min-h-[22rem]",
-                        category.layoutClassName,
+                        "group relative isolate min-h-[10rem] overflow-hidden rounded-[1.75rem] bg-[#162334] shadow-[0_16px_45px_rgba(22,35,52,0.10)] transition duration-500 hover:-translate-y-1 hover:shadow-[0_24px_60px_rgba(22,35,52,0.20)] md:min-h-[13rem]",
+                        "",
                       ].join(" ")}
                     >
                       <Image
@@ -536,8 +536,8 @@ export default async function HomePage() {
                         <Icon className="h-5 w-5" aria-hidden="true" />
                       </span>
 
-                      <div className="absolute inset-x-0 bottom-0 p-6 text-white md:p-7">
-                        <h3 className="max-w-2xl text-xl font-semibold tracking-[-0.02em] md:text-2xl">
+                      <div className="absolute inset-x-0 bottom-0 p-3 text-white md:p-4">
+                        <h3 className="max-w-2xl text-sm font-semibold tracking-[-0.02em] md:text-lg">
                           {title}
                         </h3>
                         <span className="mt-4 inline-flex items-center text-sm font-semibold text-[#ff8a38]">
@@ -598,14 +598,15 @@ export default async function HomePage() {
                 {messages.b2bTitle}
               </h2>
               <p className="mt-5 max-w-3xl leading-7 text-[#162334]/60">{messages.b2bIntro}</p>
+              <div className="mt-5 grid grid-cols-3 gap-2">{["360 Welcome","360 Event","360 Executive"].map(name=><Link key={name} href={localizePath("/ofertas",locale)} className="rounded-xl border border-[#162334]/20 p-3 text-center text-sm font-semibold">{name}</Link>)}</div>
             </div>
 
             <div className="flex h-full items-center bg-[#ff6a00] p-8 sm:p-10 lg:max-w-sm lg:p-12">
               <Link
-                href={localizePath("/categorias", locale)}
+                href={localizePath("/ofertas", locale)}
                 className="inline-flex min-h-14 w-full items-center justify-center rounded-full bg-[#162334] px-7 text-sm font-semibold text-white transition hover:bg-[#24364d]"
               >
-                {messages.exploreCatalog}
+                {({pt:"Ver ofertas comerciais",en:"View offers",fr:"Voir les offres",es:"Ver ofertas",de:"Angebote ansehen",it:"Vedi offerte"})[locale]}
                 <ArrowRight className="ml-2 h-4 w-4" aria-hidden="true" />
               </Link>
             </div>
@@ -622,19 +623,24 @@ export default async function HomePage() {
     <>
       <SiteHeader />
       <main className="min-h-screen overflow-hidden bg-[#101b2a] text-white">
-        <h1 className="sr-only">{messages.title}</h1>
-        {locale === "pt" && (
-          <section aria-label="Comprar ou pedir orçamento" className="border-b border-white/10 bg-[#162334]">
-            <div className="mx-auto grid max-w-7xl gap-3 px-6 py-5 sm:grid-cols-2">
-              <Link href="/categorias" className="flex items-center justify-between rounded-xl bg-[#ff6a00] px-5 py-4 font-semibold text-white">
-                <span>Comprar brindes e presentes online</span><ArrowRight className="h-5 w-5 shrink-0" />
-              </Link>
-              <Link href="/ofertas" className="flex items-center justify-between rounded-xl border border-white/30 px-5 py-4 font-semibold text-white">
-                <span>Empresas e eventos · Ver ofertas comerciais</span><ArrowRight className="h-5 w-5 shrink-0" />
-              </Link>
+        <section className="mx-auto grid max-w-7xl gap-6 px-5 py-8 md:grid-cols-2 md:items-center md:py-12">
+          <div>
+            <h1 className="text-3xl font-semibold tracking-tight !text-white md:text-5xl">{({pt:"Merchandising à medida da sua marca",en:"Merchandise tailored to your brand",fr:"Des objets à l’image de votre marque",es:"Merchandising a medida de tu marca",de:"Werbeartikel passend zu Ihrer Marke",it:"Merchandising su misura per il tuo marchio"})[locale]}</h1>
+            <p className="mt-4 text-base text-white/80">{messages.intro}</p>
+            <div className="mt-5 flex flex-wrap gap-3">
+              <Link href={localizePath("/categorias",locale)} className="rounded-xl bg-[#ff6a00] px-5 py-3 font-semibold !text-white">{messages.seeCategories}</Link>
+              <Link href={localizePath("/contacto",locale)} className="rounded-xl border border-white/40 px-5 py-3 font-semibold !text-white">{({pt:"Pedir orçamento",en:"Request a quote",fr:"Demander un devis",es:"Pedir presupuesto",de:"Angebot anfragen",it:"Richiedi preventivo"})[locale]}</Link>
             </div>
-          </section>
-        )}
+            <form action={localizePath("/pesquisa",locale)} className="mt-5 flex gap-2">
+              <input name="q" aria-label={getMessages(locale).home.seeCategories} placeholder={getMessages(locale).home.seeCategories} required className="min-w-0 flex-1 rounded-xl bg-white px-4 py-3 text-[#162334]" />
+              <button className="rounded-xl bg-white px-4 py-3 font-semibold text-[#162334]" aria-label="Search"><ArrowRight className="h-5 w-5"/></button>
+            </form>
+          </div>
+          <Image src={categoryCards[0].imageUrl} alt="" width={600} height={400} priority className="hidden max-h-72 w-full rounded-2xl object-cover md:block"/>
+        </section>
+        <div className="mx-auto grid max-w-7xl grid-cols-3 gap-2 px-5 pb-5 text-center text-xs text-white/90 sm:text-sm">
+          {([{pt:"Desde 1 unidade em artigos selecionados",en:"From 1 unit on selected items",fr:"Dès 1 unité sur certains articles",es:"Desde 1 unidad en artículos seleccionados",de:"Ab 1 Stück bei ausgewählten Artikeln",it:"Da 1 unità su articoli selezionati"}, {pt:"Personalização",en:"Customisation",fr:"Personnalisation",es:"Personalización",de:"Personalisierung",it:"Personalizzazione"},{pt:"Entrega ao domicílio",en:"Delivery",fr:"Livraison",es:"Entrega",de:"Lieferung",it:"Consegna"}]).map((v,i)=><div key={i} className="rounded-lg border border-white/15 p-3">{v[locale]}</div>)}
+        </div>
         {visibleSections.map(section => <Fragment key={section.id}>{sections[section.id]}</Fragment>)}
       </main>
       <SiteFooter />
