@@ -632,7 +632,7 @@ export default async function HomePage() {
               <Link href={localizePath("/contacto",locale)} className="rounded-xl border border-white/40 px-5 py-3 font-semibold !text-white">{({pt:"Pedir orçamento",en:"Request a quote",fr:"Demander un devis",es:"Pedir presupuesto",de:"Angebot anfragen",it:"Richiedi preventivo"})[locale]}</Link>
             </div>
             <form action={localizePath("/pesquisa",locale)} className="mt-5 flex gap-2">
-              <input name="q" aria-label={getMessages(locale).home.seeCategories} placeholder={getMessages(locale).home.seeCategories} required className="min-w-0 flex-1 rounded-xl bg-white px-4 py-3 text-[#162334]" />
+              <input name="q" aria-label={getMessages(locale).home.seeCategories} placeholder={({pt:"Procure esferográficas, blocos, canecas… Escreva aqui",en:"Search for pens, notebooks, mugs… Type here",fr:"Recherchez stylos, carnets, mugs… Écrivez ici",es:"Busca bolígrafos, libretas, tazas… Escribe aquí",de:"Kugelschreiber, Notizbücher, Tassen… Hier suchen",it:"Cerca penne, taccuini, tazze… Scrivi qui"})[locale]} required className="min-w-0 flex-1 rounded-xl bg-white px-4 py-3 text-[#162334]" />
               <button className="rounded-xl bg-white px-4 py-3 font-semibold text-[#162334]" aria-label="Search"><ArrowRight className="h-5 w-5"/></button>
             </form>
           </div>
