@@ -24,7 +24,7 @@ export default async function OffersPage() {
           <p className="mt-3 text-sm font-semibold text-orange-700">{["Essential","Business","Premium"][index]}</p>
           <h3 className="mt-2 font-semibold">{item.translations?.pt?.name}</h3>
           <Link className="mt-3 block underline" href={"/produto/"+ref.toLowerCase()}>Ver produto</Link>
-          <Link className="mt-4 block rounded-xl bg-[#162334] px-4 py-3 text-center text-white" href={"/contacto"}>Pedir orçamento</Link>
+          <Link className="mt-4 block rounded-xl bg-[#162334] px-4 py-3 text-center font-semibold !text-white hover:bg-[#24364d] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#ff6a00]" href={"/contacto"}><span style={{color:"#ffffff"}}>Pedir orçamento</span></Link>
         </article>;
       })}</div>
     </section>)}
