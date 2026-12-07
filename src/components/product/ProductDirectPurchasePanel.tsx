@@ -118,6 +118,8 @@ type ProductDirectPurchasePanelProps = {
   dimensions: string | null;
   weight: number | null;
   minimumQuantity: number;
+  shippingProfile?: string;
+  deliveryUnitPrice?: number | null;
   totalStock: number;
   isCustomizable: boolean;
   customizationDraft:
@@ -640,6 +642,8 @@ export default function ProductDirectPurchasePanel(props: ProductDirectPurchaseP
 function PurchasePanel({
   resume,
   locale = "pt",
+  shippingProfile,
+  deliveryUnitPrice,
   productId,
   productSlug,
   productSku,
@@ -2054,7 +2058,14 @@ function PurchasePanel({
                       className="text-right"
                     />
                   </div>
-                  <p className="mt-2 text-xs leading-5 text-neutral-600">{vatText.shippingPending}.</p>
+                  {locale === "pt" ? <div className="mt-3 space-y-1 text-sm text-neutral-700">
+                    <p>Quantidade mínima: <strong>{minimumQuantity} {minimumQuantity === 1 ? "unidade" : "unidades"}</strong></p>
+                    {shippingProfile === "christmas_hamper_2026" ? <>
+                      {deliveryUnitPrice != null && <p>1–9 cabazes: {formatPrice(deliveryUnitPrice, "EUR")} por unidade, sem IVA.</p>}
+                      <p>10–24 cabazes: 40 € sem IVA. A partir de 25: portes gratuitos.</p>
+                    </> : <p>Portes standard: 4,90 € sem IVA. Gratuitos a partir de 50 € de encomenda elegível sem IVA.</p>}
+                    <p className="text-xs">{vatText.shippingPending}.</p>
+                  </div> : <p className="mt-2 text-xs leading-5 text-neutral-600">{vatText.shippingPending}.</p>}
                 </div>
               </div>
             </div>
