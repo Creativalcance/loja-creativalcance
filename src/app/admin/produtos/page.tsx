@@ -12,7 +12,7 @@ import {
   XCircle,
 } from "lucide-react";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
-import { updateProductFeaturedAction } from "./actions";
+import { updateProductFeaturedAction, updateCommercialMinimumAction } from "./actions";
 
 export const dynamic = "force-dynamic";
 const PAGE_SIZE = 50;
@@ -27,6 +27,7 @@ type Product = {
   is_featured: boolean;
   is_customizable: boolean;
   min_order_quantity: number;
+  commercial_min_order_quantity: number | null;
   updated_at: string;
   deleted_at: string | null;
   catalog_source: string;
@@ -95,7 +96,7 @@ export default async function AdminProductsPage({ searchParams }: Props) {
   let list = supabase
     .from("products")
     .select(
-      "id,sku,name,short_description,status,is_active,is_featured,is_customizable,min_order_quantity,updated_at,deleted_at,catalog_source,fulfillment_route,suppliers(name)",
+      "id,sku,name,short_description,status,is_active,is_featured,is_customizable,min_order_quantity,commercial_min_order_quantity,updated_at,deleted_at,catalog_source,fulfillment_route,suppliers(name)",
       { count: "exact" },
     )
     .order("updated_at", { ascending: false })
@@ -330,7 +331,14 @@ export default async function AdminProductsPage({ searchParams }: Props) {
                           : statusLabel(product.status)}
                       </span>
                     </td>
-                    <td className="px-5 py-5">{product.min_order_quantity}</td>
+                    <td className="px-5 py-5">
+                      <span className="text-xs">Base: {product.min_order_quantity}</span>
+                      {!product.deleted_at && <form action={updateCommercialMinimumAction} className="flex items-center gap-1">
+                        <input type="hidden" name="productId" value={product.id} />
+                        <input aria-label="Quantidade mínima comercial" name="commercialMinimum" type="number" min={1} max={1000000} defaultValue={product.commercial_min_order_quantity ?? ""} placeholder="Padrão" className="w-24 rounded border px-2 py-1" />
+                        <button type="submit" className="rounded border px-2 py-1 text-xs">Guardar</button>
+                      </form>}
+                    </td>
                     <td className="px-5 py-5">
                       {product.is_customizable ? "Sim" : "Não"}
                     </td>

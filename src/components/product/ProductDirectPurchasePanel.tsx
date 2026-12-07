@@ -1535,9 +1535,7 @@ function PurchasePanel({
             </p>
 
             <p className="mt-1 font-semibold text-neutral-950">
-              {isCustomizable
-                ? panelText.available
-                : panelText.notIncluded}
+              {isCustomizable ? panelText.available : "—"}
             </p>
           </div>
         </div>
@@ -1613,11 +1611,9 @@ function PurchasePanel({
             {panelText.orderTitle}
           </h2>
 
-          <p className="mt-2 text-sm leading-6 text-neutral-600">
-            {hasSizes
-              ? panelText.orderWithSizes
-              : panelText.orderWithoutSizes}
-          </p>
+          {(hasSizes || visibleVariants.length > 1) && <p className="mt-2 text-sm leading-6 text-neutral-600">
+            {hasSizes ? panelText.orderWithSizes : panelText.orderWithoutSizes}
+          </p>}
 
           {hasSizes &&
           selectedColorGroup ? (
@@ -1956,7 +1952,7 @@ function PurchasePanel({
               </p>
 
               <div className="mt-4 space-y-2 text-sm text-neutral-600">
-                <div className="flex justify-between gap-4">
+                {visibleVariants.length > 1 && <div className="flex justify-between gap-4">
                   <span>
                     {panelText.selectedColour}
                   </span>
@@ -1966,7 +1962,7 @@ function PurchasePanel({
                       selectedVariant?.color_label ?? selectedVariant?.color_name ??
                       "—"}
                   </span>
-                </div>
+                </div>}
 
                 {hasSizes ? (
                   <div className="flex justify-between gap-4">

@@ -34,6 +34,7 @@ type ProductForCart = {
   sku: string;
   name: string;
   min_order_quantity: number;
+  commercial_min_order_quantity: number | null;
   shipping_profile: string;
   product_prices: {
     variant_id: string | null;
@@ -609,6 +610,7 @@ export async function addToCartAction(
             sku,
             name,
             min_order_quantity,
+            commercial_min_order_quantity,
             shipping_profile,
             product_prices (
               variant_id,
@@ -634,7 +636,7 @@ export async function addToCartAction(
     }
 
     const minimumQuantity = getEffectiveMinimumOrderQuantity(
-      product.min_order_quantity, product.shipping_profile,
+      product.min_order_quantity, product.shipping_profile, product.commercial_min_order_quantity,
     );
 
     if (quantity < minimumQuantity) {

@@ -95,6 +95,7 @@ type ProductDetail = {
   type_name: string | null;
   subtype_name: string | null;
   min_order_quantity: number;
+  commercial_min_order_quantity: number | null;
   shipping_profile: string;
   delivery_unit_price: number | null;
   lead_time_days: number | null;
@@ -324,6 +325,7 @@ export default async function ProductDetailPage({
         type_name,
         subtype_name,
         min_order_quantity,
+        commercial_min_order_quantity,
         shipping_profile,
         delivery_unit_price,
         lead_time_days,
@@ -601,7 +603,7 @@ export default async function ProductDetailPage({
   material={product.material}
   dimensions={product.dimensions}
   weight={product.weight}
-  minimumQuantity={getEffectiveMinimumOrderQuantity(product.min_order_quantity, product.shipping_profile)}
+  minimumQuantity={getEffectiveMinimumOrderQuantity(product.min_order_quantity, product.shipping_profile, product.commercial_min_order_quantity)}
   totalStock={getTotalStock(product)}
   isCustomizable={Boolean(product.product_customization_locations?.length)}
   prices={purchasePrices}

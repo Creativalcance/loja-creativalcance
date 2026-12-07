@@ -137,6 +137,7 @@ type ProductDetail = {
   short_description: string | null;
   is_customizable: boolean;
   min_order_quantity: number;
+  commercial_min_order_quantity: number | null;
   product_images: ProductImage[] | null;
   product_variants: ProductVariant[] | null;
   product_prices: ProductPrice[] | null;
@@ -716,6 +717,7 @@ export default async function ProductPersonalizePage({
         short_description,
         is_customizable,
         min_order_quantity,
+        commercial_min_order_quantity,
         product_images (
           external_url,
           storage_url,
@@ -785,9 +787,7 @@ export default async function ProductPersonalizePage({
   const identity = await getPublicIdentity(product.id, locale);
   if (identity && slug !== identity.slug) permanentRedirect(preserveProductQuery(localizePath(`/produto/${identity.slug}/personalizar`, locale), resolvedSearchParams));
   if (identity) { product.name = identity.name; product.slug = identity.slug; product.sku = identity.reference; }
-  const minimumQuantity = getEffectiveMinimumOrderQuantity(
-    product.min_order_quantity,
-  );
+  const minimumQuantity = getEffectiveMinimumOrderQuantity(product.min_order_quantity, undefined, product.commercial_min_order_quantity);
   const selectedQuantity = Math.max(
     minimumQuantity,
     Number.isFinite(requestedQuantity) && requestedQuantity > 0
