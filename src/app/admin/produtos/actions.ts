@@ -273,3 +273,18 @@ export async function manageManualProductAction(
   };
   return { success: true, message: messages[operation] };
 }
+
+export async function updateCommercialMinimumAction(formData: FormData): Promise<void> {
+  await assertAdminAccess("/admin/produtos");
+  const productId = String(formData.get("productId") ?? "");
+  const raw = String(formData.get("commercialMinimum") ?? "").trim();
+  const minimum = raw === "" ? null : Number(raw);
+  if (!/^[0-9a-f-]{36}$/i.test(productId) || (minimum !== null && (!Number.isSafeInteger(minimum) || minimum < 1 || minimum > 1000000))) {
+    throw new Error("Quantidade mínima inválida.");
+  }
+  const admin = createSupabaseAdminClient();
+  const { error } = await admin.from("products").update({ commercial_min_order_quantity: minimum }).eq("id", productId);
+  if (error) throw new Error("Não foi possível guardar a quantidade mínima.");
+  revalidatePath("/", "layout");
+  revalidatePath("/admin/produtos");
+}
