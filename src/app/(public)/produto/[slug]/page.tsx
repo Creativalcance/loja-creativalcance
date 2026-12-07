@@ -604,6 +604,8 @@ export default async function ProductDetailPage({
   dimensions={product.dimensions}
   weight={product.weight}
   minimumQuantity={getEffectiveMinimumOrderQuantity(product.min_order_quantity, product.shipping_profile, product.commercial_min_order_quantity)}
+  shippingProfile={product.shipping_profile}
+  deliveryUnitPrice={product.delivery_unit_price}
   totalStock={getTotalStock(product)}
   isCustomizable={Boolean(product.product_customization_locations?.length)}
   prices={purchasePrices}
