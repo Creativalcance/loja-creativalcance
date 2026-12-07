@@ -38,6 +38,7 @@ type ProductRecord = {
   name: string;
   supplier_id: string | null;
   min_order_quantity: number;
+  commercial_min_order_quantity: number | null;
   product_prices: {
     variant_id: string | null;
     quantity_min: number;
@@ -341,6 +342,7 @@ export async function startCustomizationDraftAction(
           name,
           supplier_id,
           min_order_quantity,
+          commercial_min_order_quantity,
           product_prices (
             variant_id,
             quantity_min,
@@ -363,9 +365,7 @@ export async function startCustomizationDraftAction(
       };
     }
 
-    const minimumQuantity = getEffectiveMinimumOrderQuantity(
-      product.min_order_quantity,
-    );
+    const minimumQuantity = getEffectiveMinimumOrderQuantity(product.min_order_quantity, undefined, product.commercial_min_order_quantity);
 
     if (quantity < minimumQuantity) {
       return {
@@ -724,6 +724,7 @@ export async function saveCustomizationDraftAction(
           name,
           supplier_id,
           min_order_quantity,
+          commercial_min_order_quantity,
           product_prices (
             variant_id,
             quantity_min,
@@ -748,9 +749,7 @@ export async function saveCustomizationDraftAction(
       };
     }
 
-    const minimumQuantity = getEffectiveMinimumOrderQuantity(
-      product.min_order_quantity,
-    );
+    const minimumQuantity = getEffectiveMinimumOrderQuantity(product.min_order_quantity, undefined, product.commercial_min_order_quantity);
 
     if (quantity < minimumQuantity) {
       return {
