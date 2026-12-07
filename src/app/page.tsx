@@ -623,6 +623,18 @@ export default async function HomePage() {
       <SiteHeader />
       <main className="min-h-screen overflow-hidden bg-[#101b2a] text-white">
         <h1 className="sr-only">{messages.title}</h1>
+        {locale === "pt" && (
+          <section aria-label="Comprar ou pedir orçamento" className="border-b border-white/10 bg-[#162334]">
+            <div className="mx-auto grid max-w-7xl gap-3 px-6 py-5 sm:grid-cols-2">
+              <Link href="/categorias" className="flex items-center justify-between rounded-xl bg-[#ff6a00] px-5 py-4 font-semibold text-white">
+                <span>Comprar brindes e presentes online</span><ArrowRight className="h-5 w-5 shrink-0" />
+              </Link>
+              <Link href="/contacto" className="flex items-center justify-between rounded-xl border border-white/30 px-5 py-4 font-semibold text-white">
+                <span>Empresas e eventos · Pedir orçamento</span><ArrowRight className="h-5 w-5 shrink-0" />
+              </Link>
+            </div>
+          </section>
+        )}
         {visibleSections.map(section => <Fragment key={section.id}>{sections[section.id]}</Fragment>)}
       </main>
       <SiteFooter />
