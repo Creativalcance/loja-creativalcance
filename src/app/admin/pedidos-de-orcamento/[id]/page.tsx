@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { notFound, redirect } from "next/navigation";
 import {
   ArrowLeft,
@@ -191,7 +192,11 @@ export default async function AdminQuoteRequestDetailPage({
   }
 
   const quoteRequest = data as unknown as QuoteRequest;
-  const items = quoteRequest.quote_request_items ?? [];
+  const items = await Promise.all((quoteRequest.quote_request_items ?? []).map(async item => {
+    if (!item.logo_file_url?.startsWith("quotes/" + quoteRequest.id + "/")) return item;
+    const {data} = await createSupabaseAdminClient().storage.from("customization-artwork").createSignedUrl(item.logo_file_url, 300, {download:true});
+    return {...item,logo_file_url:data?.signedUrl ?? null};
+  }));
 
   return (
     <main className="min-h-screen bg-neutral-50 px-6 py-10">
