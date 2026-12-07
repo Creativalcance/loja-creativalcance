@@ -99,6 +99,15 @@ export async function createQuoteRequestAction(
     return { success: false, message: text.invalid };
   }
 
+  const logo = formData.get("logoFile");
+  const file = logo instanceof File && logo.size > 0 ? logo : null;
+  const extensions: Record<string,string> = {"image/png":"png","image/jpeg":"jpg","image/webp":"webp","application/pdf":"pdf"};
+  if (file && (file.size > 3000000 || !extensions[file.type])) return {success:false,message:text.invalid};
+  if (file) {
+    const b = new Uint8Array(await file.slice(0,12).arrayBuffer());
+    const valid = file.type==="image/png" ? b[0]===137 && b[1]===80 && b[2]===78 && b[3]===71 : file.type==="image/jpeg" ? b[0]===255 && b[1]===216 && b[2]===255 : file.type==="image/webp" ? String.fromCharCode(...b.slice(0,4))==="RIFF" && String.fromCharCode(...b.slice(8,12))==="WEBP" : String.fromCharCode(...b.slice(0,5))==="%PDF-";
+    if (!valid) return {success:false,message:text.invalid};
+  }
   try {
     const supabase = await createSupabaseServerClient();
 
@@ -157,6 +166,15 @@ export async function createQuoteRequestAction(
       };
     }
 
+    let logoPath: string | null = null;
+    if (file) {
+      logoPath = "quotes/" + quoteRequest.id + "/" + crypto.randomUUID() + "." + extensions[file.type];
+      const {error} = await admin.storage.from("customization-artwork").upload(logoPath,file,{contentType:file.type,upsert:false});
+      if(error) {
+        await admin.from("quote_requests").delete().eq("id",quoteRequest.id);
+        return {success:false,message:text.failed};
+      }
+    }
     const { error: quoteItemError } = await admin
       .from("quote_request_items")
       .insert({
@@ -171,12 +189,14 @@ export async function createQuoteRequestAction(
         quantity,
         personalization_required: true,
         personalization_notes: personalizationNotes,
+        logo_file_url: logoPath,
         metadata: {
           origin: "contact_page",
         },
       });
 
     if (quoteItemError) {
+      if (logoPath) await admin.storage.from("customization-artwork").remove([logoPath]);
       // Compensate the header insert so a failed submission leaves no partial request.
       await admin.from("quote_requests").delete().eq("id", quoteRequest.id);
       return {
