@@ -629,8 +629,8 @@ export default async function HomePage() {
               <Link href="/categorias" className="flex items-center justify-between rounded-xl bg-[#ff6a00] px-5 py-4 font-semibold text-white">
                 <span>Comprar brindes e presentes online</span><ArrowRight className="h-5 w-5 shrink-0" />
               </Link>
-              <Link href="/contacto" className="flex items-center justify-between rounded-xl border border-white/30 px-5 py-4 font-semibold text-white">
-                <span>Empresas e eventos · Pedir orçamento</span><ArrowRight className="h-5 w-5 shrink-0" />
+              <Link href="/ofertas" className="flex items-center justify-between rounded-xl border border-white/30 px-5 py-4 font-semibold text-white">
+                <span>Empresas e eventos · Ver ofertas comerciais</span><ArrowRight className="h-5 w-5 shrink-0" />
               </Link>
             </div>
           </section>
