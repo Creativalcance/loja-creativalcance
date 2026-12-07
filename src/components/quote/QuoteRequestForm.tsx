@@ -294,6 +294,11 @@ export default function QuoteRequestForm({
         />
       </div>
 
+      <div>
+        <label htmlFor="logoFile" className="block text-sm font-medium text-neutral-700">{{pt:"Logótipo ou imagem (opcional)",en:"Logo or image (optional)",fr:"Logo ou image (facultatif)",es:"Logotipo o imagen (opcional)",de:"Logo oder Bild (optional)",it:"Logo o immagine (facoltativo)"}[locale]}</label>
+        <input id="logoFile" name="logoFile" type="file" accept="image/png,image/jpeg,image/webp,application/pdf" className="mt-2 block w-full rounded-2xl border border-neutral-300 bg-white p-3 text-sm text-neutral-950" />
+        <p className="mt-2 text-xs text-neutral-600">PNG, JPG, WEBP, PDF · Max. 3 MB</p>
+      </div>
       {state.message ? (
         <div
           className={`rounded-2xl px-4 py-3 text-sm ${
