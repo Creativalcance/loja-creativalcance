@@ -747,15 +747,19 @@ export async function getWeeklyDashboardData(selectedWeekStart: string): Promise
     fetchExternalMetrics(trendStart, addDaysToDateOnly(currentWeekStart, 7)),
   ]);
 
+  const {data: resets,error: resetError}=await createSupabaseAdminClient().from("admin_counter_resets").select("scope,reset_at");
+  if(resetError) throw new Error("Não foi possível consultar os períodos dos contadores.");
+  const cutoff=(scope:string)=>new Date(resets?.find(r=>r.scope===scope)?.reset_at ?? 0).getTime();
+  const after=(date:string,scope:string)=>new Date(date).getTime()>=cutoff(scope);
   const buildSnapshot = (weekStart: string): WeeklyDashboardSnapshot => {
     const range = buildWeekRange(weekStart);
     const business = buildBusinessMetrics(
       range,
-      allPaidOrders,
-      rangeData.orders,
-      rangeData.carts,
-      rangeData.checkoutSessions,
-      rangeData.leads,
+      allPaidOrders.filter(o=>after(o.paid_at,"business")),
+      rangeData.orders.filter(o=>after(o.created_at,"business")),
+      rangeData.carts.filter(o=>after(o.created_at,"carts")),
+      rangeData.checkoutSessions.filter(o=>after(o.created_at,"carts")),
+      rangeData.leads.filter(o=>after(o.created_at,"leads")),
     );
     const external = externalForWeek(externalResult.records, range.weekStart);
 
