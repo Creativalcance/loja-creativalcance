@@ -23,7 +23,7 @@ export async function validateCartPricing(items: Item[], currency: string, disco
       .select("id,supplier_id,min_order_quantity,commercial_min_order_quantity,shipping_profile,product_prices(variant_id,quantity_min,quantity_max,final_price,currency)")
       .eq("id", item.product_id).single();
     if (error || !product) throw new Error("Não foi possível confirmar os preços atuais.");
-    const minimumQuantity = getEffectiveMinimumOrderQuantity(product.min_order_quantity, product.shipping_profile, product.commercial_min_order_quantity, product.commercial_min_order_quantity);
+    const minimumQuantity = getEffectiveMinimumOrderQuantity(product.min_order_quantity, product.shipping_profile, product.commercial_min_order_quantity);
     if (item.quantity < minimumQuantity) throw changed();
     const allPrices = product.product_prices ?? [];
     const variantPrices = item.variant_id ? allPrices.filter(p => p.variant_id === item.variant_id) : [];
