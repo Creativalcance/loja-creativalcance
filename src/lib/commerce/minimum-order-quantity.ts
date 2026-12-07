@@ -1,4 +1,4 @@
-export const GLOBAL_MINIMUM_ORDER_QUANTITY = 10;
+export const GLOBAL_MINIMUM_ORDER_QUANTITY = 1;
 
 function normalizeMinimum(value: number | null | undefined, fallback: number): number {
   return typeof value === "number" && Number.isFinite(value) && value > 0
