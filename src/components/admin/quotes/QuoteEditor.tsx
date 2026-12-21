@@ -256,30 +256,10 @@ export default function QuoteEditor({ initialDocument, initialRecord = null, his
       </div>
     </header>
 
-    <div className="sticky top-0 z-30 border-b border-neutral-200 bg-white/95 px-4 py-3 shadow-sm backdrop-blur-sm sm:px-6">
-      <div className="mx-auto flex max-w-[1480px] flex-wrap items-center justify-between gap-3">
-        <p className={`flex items-center gap-2 text-xs ${isDirty || !record ? "text-amber-800" : "text-neutral-500"}`} role="status" aria-live="polite">
-          {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" /> : isDirty || !record ? <span className="h-2 w-2 rounded-full bg-amber-500" /> : <Check className="h-3.5 w-3.5 text-emerald-600" aria-hidden="true" />}
-          {busy ? "Operação em curso…" : isDirty ? "Alterações por guardar" : !record ? "Ainda não guardado" : `Guardado em ${formatQuoteDateTime(record.updatedAt)}`}
-        </p>
-        <div className="flex w-full flex-wrap gap-2 sm:w-auto">
-          {!archived ? <button type="submit" form="quote-editor-form" disabled={Boolean(busy) || (Boolean(record) && !isDirty)} className={quoteButtonClass}><Save className="h-4 w-4" aria-hidden="true" />{saveLabel}</button> : null}
-          <button type="button" disabled={Boolean(busy)} onClick={() => void run("preview")} className={quoteButtonClass}><Eye className="h-4 w-4" aria-hidden="true" /><span className="hidden sm:inline">{previewLabel}</span><span className="sm:hidden">{isDirty || !record ? "Guardar e ver PDF" : "Ver PDF"}</span></button>
-          <button type="button" disabled={Boolean(busy)} onClick={() => void run("download")} className={`${quotePrimaryButtonClass} flex-1 sm:flex-none`}>{busy === "download" ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : <Download className="h-4 w-4" aria-hidden="true" />}{pdfLabel}</button>
-        </div>
-      </div>
-    </div>
-
     <div className="mx-auto max-w-[1480px] px-4 pt-6 sm:px-6">
-      {archived ? <div className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-neutral-300 bg-white p-4 text-sm text-neutral-600"><p className="flex items-center gap-2"><Archive className="h-4 w-4 shrink-0" aria-hidden="true" />Este orçamento está arquivado. Reative-o para alterar os dados.</p><button type="button" onClick={() => void run("archive")} disabled={Boolean(busy)} className={quoteButtonClass}><ArchiveRestore className="h-4 w-4" aria-hidden="true" />Reativar orçamento</button></div> : null}
+      {archived ? <p className="mb-5 flex items-center gap-2 rounded-xl border border-neutral-300 bg-white p-4 text-sm text-neutral-600"><Archive className="h-4 w-4 shrink-0" aria-hidden="true" />Este orçamento está arquivado. Pode reativá-lo no final da página para alterar os dados.</p> : null}
       {expired && !archived ? <p className="mb-5 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm leading-6 text-amber-900">A validade deste orçamento terminou em {formatQuoteDate(quote.validUntil)}. Reveja as condições e a data de validade antes de voltar a apresentá-lo ao cliente.</p> : null}
       {currentRevisionChanged ? <div role="alert" className="mb-5 rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm leading-6 text-amber-900">Existe uma versão mais recente deste orçamento. As alterações introduzidas nesta página foram preservadas. <a href={`/admin/orcamentos/${record?.id}`} target="_blank" rel="noopener noreferrer" className="font-semibold underline underline-offset-2">Consultar a versão atual noutra janela</a>.</div> : null}
-      {saveError || Object.keys(fieldErrors).length ? <div role="alert" className="mb-5 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-800">
-        <p className="flex items-start gap-2 font-medium"><AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />{saveError || "Corrija os campos assinalados."}</p>
-        {Object.keys(fieldErrors).length ? <ul className="mt-2 space-y-1 pl-6">{Object.entries(fieldErrors).map(([path, message]) => <li key={path}><button type="button" className="text-left underline decoration-red-300 underline-offset-2 hover:decoration-red-700" onClick={() => focusField(path)}>{path.startsWith("items.") ? `Artigo ${Number(path.split(".")[1]) + 1}: ` : ""}{message}</button></li>)}</ul> : <p className="mt-2 pl-6 text-xs leading-5">Os dados introduzidos continuam nesta página.{record ? <> <a href={`/admin/orcamentos/${record.id}`} target="_blank" rel="noopener noreferrer" className="font-semibold underline">Consultar o orçamento guardado noutra janela</a>.</> : null}</p>}
-      </div> : null}
-      {notice ? <p role="status" className="mb-5 flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-800"><Check className="h-4 w-4 shrink-0" aria-hidden="true" />{notice}</p> : null}
-
       <form id="quote-editor-form" noValidate onSubmit={(event) => { event.preventDefault(); if (!archived) void run("save"); }}>
         <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_320px]">
           <fieldset disabled={disabled} className="min-w-0 space-y-5">
@@ -363,7 +343,7 @@ export default function QuoteEditor({ initialDocument, initialRecord = null, his
             </QuoteSection>
           </fieldset>
 
-          <aside className="min-w-0 space-y-4 xl:sticky xl:top-24">
+          <aside className="min-w-0 space-y-4 xl:sticky xl:top-6">
             <section className="overflow-hidden rounded-2xl border border-neutral-200 bg-white shadow-sm" aria-labelledby="quote-totals-title">
               <div className="border-b border-neutral-100 px-5 py-4"><h2 id="quote-totals-title" className="text-lg font-semibold tracking-tight">Resumo do orçamento</h2><p className="mt-1 text-xs text-neutral-500">Valores em euros · cálculo em tempo real</p></div>
               {totals ? <div className="p-5">
@@ -389,15 +369,6 @@ export default function QuoteEditor({ initialDocument, initialRecord = null, his
               <p className="mt-3 text-xs leading-6 text-neutral-600">{QUOTE_OWNERSHIP_NOTE}</p>
               <p className="mt-3 border-t border-neutral-100 pt-3 text-xs text-neutral-500">Orçamento comercial. Não constitui fatura.</p>
             </section>
-
-            {record ? <section className="rounded-2xl border border-neutral-200 bg-white p-5 shadow-sm">
-              <h2 className="text-sm font-semibold">Gerir orçamento</h2>
-              <div className="mt-3 space-y-2">
-                <button type="button" onClick={() => void run("duplicate")} disabled={Boolean(busy)} className={`${quoteButtonClass} w-full justify-start`}><Copy className="h-4 w-4" aria-hidden="true" />{isDirty ? "Guardar e duplicar" : "Duplicar orçamento"}</button>
-                <button type="button" onClick={() => void run("archive")} disabled={Boolean(busy)} className={`${quoteButtonClass} w-full justify-start`}>{archived ? <ArchiveRestore className="h-4 w-4" aria-hidden="true" /> : <Archive className="h-4 w-4" aria-hidden="true" />}{archived ? "Reativar orçamento" : isDirty ? "Guardar e arquivar" : "Arquivar orçamento"}</button>
-              </div>
-              <p className="mt-3 text-xs leading-5 text-neutral-500">A duplicação cria um novo rascunho. O arquivo mantém o documento e o histórico.</p>
-            </section> : null}
           </aside>
         </div>
       </form>
@@ -406,6 +377,34 @@ export default function QuoteEditor({ initialDocument, initialRecord = null, his
         <div className="flex items-start gap-3 border-b border-neutral-100 px-5 py-5 sm:px-6"><FileClock className="mt-0.5 h-5 w-5 text-orange-600" aria-hidden="true" /><div><h2 id="quote-history-title" className="text-lg font-semibold">Histórico de versões</h2><p className="mt-1 text-sm leading-6 text-neutral-500">Consulte o documento exatamente como ficou guardado em cada versão.</p>{hasUnsavedChanges ? <p className="mt-2 text-xs leading-5 text-amber-800">Os PDFs do histórico não incluem as alterações que estão por guardar nesta página.</p> : null}</div></div>
         {history.length ? <div className="overflow-x-auto"><table className="w-full min-w-[640px] text-left text-sm"><thead className="bg-neutral-50 text-xs text-neutral-500"><tr><th className="px-5 py-3 font-medium">Versão</th><th className="px-5 py-3 font-medium">Alteração</th><th className="px-5 py-3 font-medium">Data / utilizador</th><th className="px-5 py-3 text-right font-medium">Total c/ IVA</th><th className="px-5 py-3 text-right font-medium">Documento</th></tr></thead><tbody>{history.map((entry) => <tr key={entry.revision} className="border-t border-neutral-100"><td className="px-5 py-4 font-semibold">v.{entry.revision}{entry.revision === record.revision ? <span className="ml-2 text-[10px] font-medium uppercase text-orange-700">Atual</span> : null}</td><td className="px-5 py-4"><p className="text-sm">{historyLabels[entry.event] || "Alteração guardada"}</p><p className="mt-1 text-xs text-neutral-500">{QUOTE_STATUS_LABELS[entry.status]}</p></td><td className="px-5 py-4"><time dateTime={entry.createdAt} className="text-sm">{formatQuoteDateTime(entry.createdAt)}</time><p className="mt-1 text-xs text-neutral-500">{entry.actorName || "Administração"}</p></td><td className="px-5 py-4 text-right tabular-nums">{formatQuoteMoney(entry.grossCents)}</td><td className="px-5 py-4 text-right"><button type="button" disabled={Boolean(busy)} onClick={() => void previewHistory(entry.revision)} className="inline-flex min-h-10 items-center gap-1.5 rounded-lg px-2 text-xs font-semibold text-orange-700 transition hover:bg-orange-50 disabled:opacity-50"><Eye className="h-4 w-4" aria-hidden="true" />PDF v.{entry.revision}</button></td></tr>)}</tbody></table></div> : <p className="px-6 py-6 text-sm text-neutral-500">O histórico estará disponível ao abrir este orçamento na sua página.</p>}
       </section> : null}
+
+      <section aria-label="Ações do orçamento" className="mt-6 rounded-2xl border border-neutral-200 bg-white p-5 shadow-sm sm:p-6">
+        {saveError || Object.keys(fieldErrors).length ? <div role="alert" className="mb-5 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-800">
+          <p className="flex items-start gap-2 font-medium"><AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />{saveError || "Corrija os campos assinalados."}</p>
+          {Object.keys(fieldErrors).length ? <ul className="mt-2 space-y-1 pl-6">{Object.entries(fieldErrors).map(([path, message]) => <li key={path}><button type="button" className="text-left underline decoration-red-300 underline-offset-2 hover:decoration-red-700" onClick={() => focusField(path)}>{path.startsWith("items.") ? `Artigo ${Number(path.split(".")[1]) + 1}: ` : ""}{message}</button></li>)}</ul> : <p className="mt-2 pl-6 text-xs leading-5">Os dados introduzidos continuam nesta página.{record ? <> <a href={`/admin/orcamentos/${record.id}`} target="_blank" rel="noopener noreferrer" className="font-semibold underline">Consultar o orçamento guardado noutra janela</a>.</> : null}</p>}
+        </div> : null}
+        {notice ? <p role="status" className="mb-5 flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-800"><Check className="h-4 w-4 shrink-0" aria-hidden="true" />{notice}</p> : null}
+
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <p className={`flex items-center gap-2 text-xs ${isDirty || !record ? "text-amber-800" : "text-neutral-500"}`} role="status" aria-live="polite">
+            {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" /> : isDirty || !record ? <span className="h-2 w-2 rounded-full bg-amber-500" /> : <Check className="h-3.5 w-3.5 text-emerald-600" aria-hidden="true" />}
+            {busy ? "Operação em curso…" : isDirty ? "Alterações por guardar" : !record ? "Ainda não guardado" : `Guardado em ${formatQuoteDateTime(record.updatedAt)}`}
+          </p>
+          <div className="flex w-full flex-wrap gap-2 sm:w-auto">
+            {!archived ? <button type="submit" form="quote-editor-form" disabled={Boolean(busy) || (Boolean(record) && !isDirty)} className={quoteButtonClass}><Save className="h-4 w-4" aria-hidden="true" />{saveLabel}</button> : null}
+            <button type="button" disabled={Boolean(busy)} onClick={() => void run("preview")} className={quoteButtonClass}><Eye className="h-4 w-4" aria-hidden="true" /><span className="hidden sm:inline">{previewLabel}</span><span className="sm:hidden">{isDirty || !record ? "Guardar e ver PDF" : "Ver PDF"}</span></button>
+            <button type="button" disabled={Boolean(busy)} onClick={() => void run("download")} className={`${quotePrimaryButtonClass} flex-1 sm:flex-none`}>{busy === "download" ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : <Download className="h-4 w-4" aria-hidden="true" />}{pdfLabel}</button>
+          </div>
+        </div>
+
+        {record ? <div className="mt-5 border-t border-neutral-100 pt-5">
+          <div className="flex flex-wrap gap-2">
+            <button type="button" onClick={() => void run("duplicate")} disabled={Boolean(busy)} className={quoteButtonClass}><Copy className="h-4 w-4" aria-hidden="true" />{isDirty ? "Guardar e duplicar" : "Duplicar orçamento"}</button>
+            <button type="button" onClick={() => void run("archive")} disabled={Boolean(busy)} className={quoteButtonClass}>{archived ? <ArchiveRestore className="h-4 w-4" aria-hidden="true" /> : <Archive className="h-4 w-4" aria-hidden="true" />}{archived ? "Reativar orçamento" : isDirty ? "Guardar e arquivar" : "Arquivar orçamento"}</button>
+          </div>
+          <p className="mt-3 text-xs leading-5 text-neutral-500">A duplicação cria um novo rascunho. O arquivo mantém o documento e o histórico.</p>
+        </div> : null}
+      </section>
     </div>
 
     <QuoteCatalogPicker open={catalogOpen} onClose={() => setCatalogOpen(false)} onAdd={addItem} />
