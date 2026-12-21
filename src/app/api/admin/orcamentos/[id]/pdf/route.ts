@@ -3,6 +3,8 @@ import { renderQuotePdf } from "@/lib/admin-quotes/pdf";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
+// Large quotations can span many pages and must finish embedding their fonts.
+export const maxDuration = 300;
 
 const PRIVATE_HEADERS = {
   "Cache-Control": "private, no-store, max-age=0",
