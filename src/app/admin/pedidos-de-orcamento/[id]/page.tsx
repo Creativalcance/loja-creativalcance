@@ -334,6 +334,13 @@ export default async function AdminQuoteRequestDetailPage({
           </div>
 
           <aside className="space-y-6">
+            <section className="rounded-3xl border border-orange-200 bg-orange-50 p-6">
+              <h2 className="text-xl font-semibold text-neutral-950">Preparar proposta</h2>
+              <p className="mt-3 text-sm leading-6 text-neutral-600">Crie um orçamento com os dados do cliente e os artigos deste pedido. Confirme os preços e as condições antes de guardar o PDF.</p>
+              <Link href={`/admin/orcamentos/novo?pedido=${quoteRequest.id}`} className="mt-5 inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-orange-600 px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-orange-700">
+                <FileText className="h-4 w-4" aria-hidden="true" />Criar orçamento
+              </Link>
+            </section>
             <section className="rounded-3xl border border-neutral-200 bg-white p-6 shadow-sm">
               <h2 className="text-xl font-semibold text-neutral-950">
                 Gestão do pedido

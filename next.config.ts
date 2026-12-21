@@ -1,7 +1,10 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
-  outputFileTracingIncludes: { "/*": ["./public/legal/**/*.json"] },
+  outputFileTracingIncludes: {
+    "/*": ["./public/legal/**/*.json"],
+    "/api/admin/orcamentos/*/pdf": ["./public/fonts/quote*", "./public/brand/360-merchandising.png"],
+  },
   experimental: { serverActions: { bodySizeLimit: "4mb" } },
   images: {
     localPatterns: [

@@ -88,6 +88,13 @@ const adminModules: AdminModule[] = [
     icon: ShoppingBag,
   },
   {
+    title: "Orçamentos",
+    description:
+      "Criar propostas comerciais, consultar versões e descarregar orçamentos em PDF para os clientes.",
+    href: "/admin/orcamentos",
+    icon: FileText,
+  },
+  {
     title: "Pedidos de orçamento",
     description:
       "Gerir pedidos submetidos, propostas, negociação e conversão em encomenda.",
