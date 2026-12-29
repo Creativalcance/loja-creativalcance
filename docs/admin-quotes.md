@@ -15,6 +15,8 @@ Os estados são **Rascunho**, **Enviado**, **Aceite**, **Recusado** e **Cancelad
 
 A duplicação cria um novo documento e um novo número. Arquivar retira o documento da lista corrente, mantendo o acesso ao histórico e aos PDFs. O arquivo pode ser revertido.
 
+A validade pode ficar em branco quando ainda não foi definida ou não consta do documento de origem. Nesse caso, o editor, a lista e o PDF indicam «Validade por confirmar»; o orçamento não é classificado como expirado por falta de data.
+
 ## Fotografias dos artigos
 
 Ao adicionar um artigo do catálogo, o editor tenta guardar uma miniatura da variante escolhida. As fotografias de outra cor e os exemplos de personalização do fornecedor não são usados automaticamente. Se não existir fotografia da cor escolhida, pode selecionar uma fotografia geral ou carregar outra imagem.
@@ -22,6 +24,12 @@ Ao adicionar um artigo do catálogo, o editor tenta guardar uma miniatura da var
 Cada linha permite escolher, substituir ou remover a miniatura. Também pode carregar uma fotografia para um artigo manual. São aceites ficheiros JPG, PNG e WebP estáticos até 4 MB e 25 megapíxeis. A opção «Simulação de personalização» identifica um mockup no editor e no PDF; não aplica logótipos automaticamente.
 
 A imagem mantém a proporção original no PDF. As miniaturas são cópias imutáveis: substituir uma fotografia só afeta a nova versão do orçamento, e remover a imagem de uma linha não apaga a imagem usada no histórico. Um artigo sem fotografia continua a poder ser guardado e exportado.
+
+## Maquetes e anexos PDF
+
+A secção **Maquetes e anexos** permite carregar, descarregar e remover PDFs. Cada orçamento aceita até três anexos, com um máximo de 2 MB no conjunto e 12 páginas por ficheiro. As páginas das maquetes são acrescentadas ao PDF do orçamento, pela ordem apresentada no editor, conservando a composição e a paginação originais.
+
+Os anexos ficam guardados com cada revisão. Remover ou substituir uma maquete afeta apenas a nova versão. Se um anexo referido estiver indisponível ou ilegível, a exportação apresenta um erro em vez de entregar um documento incompleto. O carregamento pode ser cancelado e bloqueia temporariamente as ações de gravação e exportação.
 
 ## Valores e versões
 
@@ -41,6 +49,8 @@ Cada gravação cria uma revisão com os dados comerciais e os totais dessa altu
 - O PDF é gerado no servidor com os tipos de letra e o logótipo incluídos na publicação. A resposta é privada e não pode ser colocada em cache pública.
 - `admin_quote_images` guarda apenas JPEGs normalizados, até 500 px e 32 KiB por imagem, com deduplicação por conteúdo. Os originais não são conservados. A tabela é privada, com RLS, acesso apenas do servidor e bloqueio de alterações e eliminações. As imagens ficam fora do JSON de cada versão; a linha guarda o UUID, o texto alternativo e a indicação de simulação.
 - Os endpoints de imagem validam o administrador antes de ler dados ou processar ficheiros. O upload valida a origem e os bytes efetivos do pedido. A seleção de catálogo aceita apenas fotografias do artigo/variante em fontes HTTPS permitidas, sem seguir redirecionamentos.
+- `admin_quote_attachments` guarda PDFs estáticos privados e imutáveis, com deduplicação por conteúdo e validação das referências na base de dados. O servidor rejeita ficheiros protegidos ou com formulários, remove elementos interativos durante a normalização e mantém as páginas para leitura e impressão. As rotas de upload e download exigem um administrador ativo; o upload verifica origem e tamanho real do pedido.
+- A validade ausente fica representada por uma string vazia no documento e `NULL` na coluna de pesquisa. O PDF final tem um limite de resposta de 4 MB e devolve uma mensagem explícita se o conjunto de imagens e anexos o exceder.
 
 O documento é um orçamento comercial e não constitui fatura. A nota obrigatória é: «A 360 Merchandising é uma loja propriedade da CriativAlcance, Unip. Lda. As faturas são emitidas pela CriativAlcance, Unip. Lda.»
 
@@ -49,3 +59,5 @@ Limites operacionais: 100 artigos por orçamento, total até 1 000 000 000 €, 
 ## Verificação
 
 Os testes `tests/admin-quotes-money.test.mjs` cobrem os cálculos, os arredondamentos, as taxas mistas e a validação. Os testes de PDF cobrem a exportação e a paginação. O teste SQL transacional verifica a numeração, as revisões e as permissões e termina com `ROLLBACK`.
+
+Os testes de anexos verificam PDFs reais, autenticação, normalização, limites e integridade dos ficheiros. O teste `supabase/tests/admin_quote_attachments.sql` verifica permissões, imutabilidade, validade em branco e preservação dos anexos históricos, sempre com `ROLLBACK`.

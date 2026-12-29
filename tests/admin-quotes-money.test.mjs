@@ -20,6 +20,27 @@ const { calculateQuote, createEmptyQuote, createEmptyQuoteItem, quoteInputSchema
 const item = (values = {}) => ({ ...createEmptyQuoteItem(), name: 'Artigo de ensaio', ...values });
 const quote = (items, values = {}) => ({ ...createEmptyQuote(), customer: { ...createEmptyQuote().customer, company: 'Cliente de ensaio' }, items, ...values });
 
+test('an absent commercial validity remains explicit and does not expire a sent quote', () => {
+  const document = quote([item({ unitPrice: 10 })], { validUntil: '', status: 'sent' });
+  assert.equal(quoteInputSchema.safeParse(document).success, true);
+  assert.equal(model.isQuoteExpired(document), false);
+  assert.equal(quoteInputSchema.safeParse({ ...document, validUntil: null }).success, false);
+});
+
+test('PDF references enforce bounded, unique attachments without changing totals', () => {
+  const base = quote([item({ unitPrice: 10 })]);
+  const attachment = { id: '357829cb-2cb2-4c65-90a0-81d02db8eac5', name: 'Maquete.pdf', size: 1024, pageCount: 2 };
+  const withAttachment = { ...base, attachments: [attachment] };
+  assert.equal(quoteInputSchema.safeParse(withAttachment).success, true);
+  assert.deepEqual(calculateQuote(withAttachment), calculateQuote(base));
+  assert.equal(quoteInputSchema.safeParse({ ...base, attachments: [attachment, attachment] }).success, false);
+  assert.equal(quoteInputSchema.safeParse({ ...base, attachments: [{ ...attachment, pageCount: 13 }] }).success, false);
+  assert.equal(quoteInputSchema.safeParse({ ...base, attachments: [
+    { ...attachment, size: 1200000 },
+    { ...attachment, id: '08aa3c33-5c45-4f34-aeae-2132e6dfc5d3', size: 1200000 },
+  ] }).success, false);
+});
+
 test('approved 395 euro quote shows 395 net, 90.85 VAT and 485.85 gross', () => {
   const result = calculateQuote(quote([item({ unitPrice: 395 })]));
   assert.equal(result.netCents, 39500);

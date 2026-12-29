@@ -24,10 +24,12 @@ function load(file, imports = {}) {
 }
 
 const types = load('src/lib/admin-quotes/types.ts');
-const model = load('src/lib/admin-quotes/model.ts', { zod: { z }, './types': types });
+const attachmentPolicy = load('src/lib/admin-quotes/attachment-policy.ts', { zod: { z }, 'pdf-lib': pdfLib, './types': types });
+const { QuoteAttachmentError } = attachmentPolicy;
+const model = load('src/lib/admin-quotes/model.ts', { zod: { z }, './types': types, './attachment-policy': attachmentPolicy });
 const { renderQuotePdf } = load('src/lib/admin-quotes/pdf.ts', {
   'server-only': {}, 'node:fs/promises': fsp, 'node:path': path,
-  '@pdf-lib/fontkit': fontkit, 'pdf-lib': pdfLib, './types': types,
+  '@pdf-lib/fontkit': fontkit, 'pdf-lib': pdfLib, './types': types, './attachment-policy': attachmentPolicy,
 });
 
 // Small, self-contained JPEG fixtures: two coloured panels in opposite aspect
@@ -36,6 +38,8 @@ const landscapeJpeg = Buffer.from('/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAYEBQYFBAYGB
 const portraitJpeg = Buffer.from('/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAYEBQYFBAYGBQYHBwYIChAKCgkJChQODwwQFxQYGBcUFhYaHSUfGhsjHBYWICwgIyYnKSopGR8tMC0oMCUoKSj/2wBDAQcHBwoIChMKChMoGhYaKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCj/wAARCAAwABgDASIAAhEBAxEB/8QAFwABAQEBAAAAAAAAAAAAAAAABwAIBP/EABgQAQADAQAAAAAAAAAAAAAAAAAHRYPC/8QAFAEBAAAAAAAAAAAAAAAAAAAAB//EABoRAAEFAQAAAAAAAAAAAAAAAAABAwY1gbL/2gAMAwEAAhEDEQA/AO0ey3Va8EIey3Va8D+P2De8qI0irnM6QPEkSwwNCj2W6rXghD2W6rXgaR+wb3lRPkVc5nSB4kiWGBoUey3Va8EIey3Va8DSP2De8qJ8irnM6QPEkSwwP//Z', 'base64');
 const landscapeId = '10000000-0000-4000-8000-000000000001';
 const portraitId = '10000000-0000-4000-8000-000000000002';
+const attachmentIdA = '20000000-0000-4000-8000-000000000001';
+const attachmentIdB = '20000000-0000-4000-8000-000000000002';
 
 function item(index, overrides = {}) {
   return {
@@ -52,10 +56,10 @@ function item(index, overrides = {}) {
 
 function quote(overrides = {}) {
   const document = {
-    title: 'Vestuário personalizado', reference: 'Oficina do Xixo',
+    title: 'Vestuário personalizado', reference: 'Cliente de ensaio',
     customerId: null, sourceRequestId: null,
     customer: {
-      name: 'João Silva', company: 'Oficina do Xixo', email: 'cliente@example.com',
+      name: 'João Silva', company: 'Cliente de ensaio', email: 'cliente@example.com',
       phone: '+351 210 000 000', taxId: '500000000', address: 'Rua da Oficina, 12',
       postalCode: '3000-000', city: 'Coimbra', country: 'Portugal',
     },
@@ -78,9 +82,36 @@ function decodeStream(document, value) {
   return Buffer.from(pdfLib.decodePDFRawStream(object).decode()).toString('utf8');
 }
 
+function pageContents(document, page) {
+  const contents = page.node.Contents();
+  if (!contents) return [];
+  return (contents instanceof pdfLib.PDFArray ? contents.asArray() : [contents]).map(stream => decodeStream(document, stream));
+}
+
+async function attachmentFixture(id, name, labels) {
+  const pdf = await pdfLib.PDFDocument.create();
+  const font = await pdf.embedFont(pdfLib.StandardFonts.Helvetica);
+  const picture = await pdf.embedJpg(new Uint8Array(landscapeJpeg));
+  for (const [index, label] of labels.entries()) {
+    const [width, height] = index % 2 ? [480, 320] : [320, 480];
+    const page = pdf.addPage([width, height]);
+    page.setCropBox(5, 7, width - 10, height - 14);
+    if (index % 2) page.setRotation(pdfLib.degrees(90));
+    page.drawRectangle({ x: 20, y: 30, width: width - 40, height: height - 60, borderWidth: 2, borderColor: pdfLib.rgb(1, 0.4, 0) });
+    page.drawText(label, { x: 30, y: 80, font, size: 12 });
+    page.drawImage(picture, { x: 30, y: 120, width: 80, height: 40 });
+  }
+  const bytes = await pdf.save({ addDefaultPage: false });
+  return {
+    snapshot: { id, name, size: bytes.byteLength, pageCount: labels.length },
+    bytes, document: await pdfLib.PDFDocument.load(bytes),
+  };
+}
+
 /** Inspect actual image placements in the exported PDF, including the graphics
  * transforms. This verifies visible size, aspect ratio and page boundaries. */
 function jpegPlacements(document, page) {
+  if (!page.node.Resources().get(pdfLib.PDFName.of('XObject'))) return [];
   const objects = page.node.Resources().lookup(pdfLib.PDFName.of('XObject'), pdfLib.PDFDict);
   const contents = page.node.Contents();
   const streams = contents instanceof pdfLib.PDFArray ? contents.asArray() : [contents];
@@ -124,10 +155,16 @@ function jpegPlacements(document, page) {
 /** Read the generated font Unicode maps, rather than looking for plain text in
  * compressed PDF bytes. This also verifies accented characters survive export. */
 function pageText(document, page) {
+  if (!page.node.Resources().get(pdfLib.PDFName.of('Font'))) return '';
   const fonts = page.node.Resources().lookup(pdfLib.PDFName.of('Font'), pdfLib.PDFDict);
   const maps = new Map();
   for (const [name, reference] of fonts.entries()) {
     const font = document.context.lookup(reference, pdfLib.PDFDict);
+    if (!font.get(pdfLib.PDFName.of('ToUnicode'))) {
+      // The synthetic attachment fixtures use an ASCII subset of Helvetica.
+      maps.set(name.toString(), null);
+      continue;
+    }
     const cmap = decodeStream(document, font.get(pdfLib.PDFName.of('ToUnicode')));
     const map = new Map();
     for (const section of cmap.matchAll(/beginbfchar([\s\S]*?)endbfchar/g)) {
@@ -147,7 +184,8 @@ function pageText(document, page) {
     for (const token of commands.matchAll(/(\/[\w.-]+)\s+[\d.]+\s+Tf|<([\da-f]+)>\s+Tj/gi)) {
       if (token[1]) { fontName = token[1]; continue; }
       const map = maps.get(fontName);
-      extracted.push((token[2].match(/.{1,4}/g) ?? []).map(code => map?.get(code.toUpperCase()) ?? '').join(''));
+      extracted.push(map === null ? Buffer.from(token[2], 'hex').toString('latin1')
+        : (token[2].match(/.{1,4}/g) ?? []).map(code => map?.get(code.toUpperCase()) ?? '').join(''));
     }
   }
   return extracted.join('\n');
@@ -172,7 +210,7 @@ test('one-page quote includes customer details, both price bases, snapshot total
   assert.equal(document.getPageCount(), 1);
   const text = texts.join('\n');
   for (const expected of [
-    'ORC-2026-000123', 'Revisão 3', '11/12/2026', '31/12/2026', 'Oficina do Xixo',
+    'ORC-2026-000123', 'Revisão 3', '11/12/2026', '31/12/2026', 'Cliente de ensaio',
     'João Silva', 'cliente@example.com', '+351 210 000 000', '500000000',
     'Rua da Oficina, 12', '3000-000 Coimbra', 'Portugal', '39,190123 €',
     '48,2037 €', '573,95 €', '132,01 €', '705,96 €', 'TOTAL S/IVA', 'TOTAL C/IVA', 'Portes s/IVA',
@@ -335,26 +373,111 @@ test('a PDF cannot silently omit an item missing from the saved totals snapshot'
   await assert.rejects(renderQuotePdf(record), /resumo financeiro válido/);
 });
 
-function routeHarness({ denied = false, missing = false } = {}) {
+test('complete PDF attachments follow the quotation in snapshot order without redrawing pages, and coexist with thumbnails', async () => {
+  const a = await attachmentFixture(attachmentIdA, 'Maquete Polar.pdf', ['POLAR-FRENTE', 'POLAR-COSTAS']);
+  const b = await attachmentFixture(attachmentIdB, 'Maquete Softshell.pdf', ['SOFTSHELL-FRENTE']);
+  const record = quote({
+    items: [item(1, { image: { id: landscapeId, alt: 'Simulação no casaco', kind: 'mockup' } })],
+    attachments: [a.snapshot, b.snapshot], validUntil: '',
+  });
+  const { document, texts } = await inspect(await renderQuotePdf(record, new Map([[landscapeId, landscapeJpeg]]),
+    new Map([[attachmentIdB, b.bytes], ['unreferenced', Buffer.from('not a PDF')], [attachmentIdA, a.bytes]])), 'quote-with-complete-attachments.pdf');
+  assert.equal(document.getPageCount(), 4);
+  assert.equal(jpegPlacements(document, document.getPage(0)).length, 1);
+  assert.ok(texts[0].includes('Simulação de personalização'));
+  assert.ok(texts[0].includes('ANEXOS INCLUÍDOS NO FINAL'));
+  assert.ok(texts[0].includes('Maquete Polar.pdf'));
+  assert.ok(texts[0].includes('Maquete Softshell.pdf'));
+  assert.ok(texts[0].includes('Validade por confirmar'));
+  assert.doesNotMatch(texts[0], /Válido até|31\/12\/2026/);
+  assert.ok(texts[0].includes('1 / 1'), 'The quotation keeps its own pagination, without marking up attachment pages');
+  const originals = [[a.document, a.document.getPage(0)], [a.document, a.document.getPage(1)], [b.document, b.document.getPage(0)]];
+  for (const [index, [source, original]] of originals.entries()) {
+    const copied = document.getPage(index + 1);
+    assert.deepEqual(pageContents(document, copied), pageContents(source, original), 'Text, vector drawing and image commands must stay original');
+    assert.deepEqual(copied.getMediaBox(), original.getMediaBox());
+    assert.deepEqual(copied.getCropBox(), original.getCropBox());
+    assert.deepEqual(copied.getRotation(), original.getRotation());
+    assert.deepEqual(jpegPlacements(document, copied).map(image => Buffer.from(image.bytes)), jpegPlacements(source, original).map(image => Buffer.from(image.bytes)));
+    assert.equal(texts[index + 1], pageText(source, original));
+    assert.doesNotMatch(texts[index + 1], /ORÇAMENTO|CriativAlcance/);
+  }
+  assert.deepEqual(texts.slice(1), ['POLAR-FRENTE', 'POLAR-COSTAS', 'SOFTSHELL-FRENTE']);
+});
+
+test('historical revisions include only their saved attachments even when the asset map contains newer files', async () => {
+  const old = await attachmentFixture(attachmentIdA, 'Maquete anterior.pdf', ['MAQUETE-ANTERIOR']);
+  const current = await attachmentFixture(attachmentIdB, 'Maquete atual.pdf', ['MAQUETE-ATUAL']);
+  const assets = new Map([[attachmentIdB, current.bytes], [attachmentIdA, old.bytes]]);
+  for (const [revision, source] of [[1, old], [2, current]]) {
+    const record = quote({ items: [item(1)], attachments: [source.snapshot] });
+    record.revision = revision;
+    const { document, texts } = await inspect(await renderQuotePdf(record, undefined, assets), `quote-attachment-revision-${revision}.pdf`);
+    assert.equal(document.getPageCount(), 2);
+    assert.ok(texts[0].includes(`Revisão ${revision}`));
+    assert.equal(texts[1], revision === 1 ? 'MAQUETE-ANTERIOR' : 'MAQUETE-ATUAL');
+  }
+});
+
+test('an absent, unreadable or inconsistent attachment fails explicitly instead of exporting an incomplete PDF', async () => {
+  const source = await attachmentFixture(attachmentIdA, 'Maquete obrigatória.pdf', ['MAQUETE']);
+  const record = quote({ attachments: [source.snapshot] });
+  for (const assets of [undefined, new Map(), new Map([[attachmentIdA, new Uint8Array()]])]) {
+    await assert.rejects(renderQuotePdf(record, undefined, assets), error => error instanceof QuoteAttachmentError && error.status === 404 && /Maquete obrigatória\.pdf|documento incompleto/.test(error.message));
+  }
+  const malformed = new Uint8Array(source.bytes.byteLength).fill(32);
+  await assert.rejects(renderQuotePdf(record, undefined, new Map([[attachmentIdA, malformed]])), error => error instanceof QuoteAttachmentError && error.status === 422);
+  for (const metadata of [{ ...source.snapshot, size: source.snapshot.size + 1 }, { ...source.snapshot, pageCount: 2 }]) {
+    const wrongSnapshot = quote({ attachments: [metadata] });
+    await assert.rejects(renderQuotePdf(wrongSnapshot, undefined, new Map([[attachmentIdA, source.bytes]])), error => error instanceof QuoteAttachmentError && error.status === 422);
+  }
+  const empty = await attachmentFixture(attachmentIdA, 'Maquete vazia.pdf', []);
+  await assert.rejects(renderQuotePdf(quote({ attachments: [empty.snapshot] }), undefined, new Map([[attachmentIdA, empty.bytes]])), error => error instanceof QuoteAttachmentError && error.status === 422);
+});
+
+test('an absent validity is stated honestly, and legacy quotes ignore unrelated attachment bytes', async () => {
+  const record = quote({ validUntil: '' });
+  const { document, texts } = await inspect(await renderQuotePdf(record, undefined, new Map([[attachmentIdA, Buffer.from('not referenced')]])), 'quote-validity-unconfirmed.pdf');
+  assert.equal(document.getPageCount(), 1);
+  const text = texts.join('\n');
+  assert.ok(text.includes('Validade por confirmar'));
+  assert.doesNotMatch(text, /Válido até|31\/12\/2026|ANEXOS INCLUÍDOS/);
+});
+
+function routeHarness({ denied = false, missing = false, legacy = false, attachmentFailure = null, renderFailure = null, pdfSize = null } = {}) {
   const calls = [];
-  const record = quote();
+  const record = quote({ attachments: legacy ? undefined : [{ id: attachmentIdB, name: 'Atual.pdf', size: 3, pageCount: 1 }] });
+  const oldDocument = { ...record.document, attachments: legacy ? undefined : [{ id: attachmentIdA, name: 'Anterior.pdf', size: 3, pageCount: 1 }] };
+  let selected = record;
   record.document.items[0].image = { id: landscapeId, alt: 'Imagem guardada', kind: 'product' };
   const images = new Map([[landscapeId, landscapeJpeg]]);
+  const attachments = new Map([[attachmentIdA, Buffer.from('old')], [attachmentIdB, Buffer.from('new')]]);
   const route = load('src/app/api/admin/orcamentos/[id]/pdf/route.ts', {
     '@/lib/admin-quotes/data': { getQuote: async (id, revision) => {
       calls.push({ kind: 'guarded-read', id, revision });
       if (denied) throw new Error('FORBIDDEN');
-      return missing ? null : { ...record, revision: revision ?? record.revision };
+      selected = { ...record, document: revision === 2 ? oldDocument : record.document, revision: revision ?? record.revision };
+      return missing ? null : selected;
     } },
     '@/lib/admin-quotes/images': { loadQuoteImages: async items => {
-      assert.equal(items, record.document.items);
+      assert.equal(items, selected.document.items);
       calls.push({ kind: 'images' });
       return images;
     } },
-    '@/lib/admin-quotes/pdf': { renderQuotePdf: async (saved, suppliedImages) => {
+    '@/lib/admin-quotes/attachments': { loadQuoteAttachments: async references => {
+      assert.equal(references, selected.document.attachments);
+      calls.push({ kind: 'attachments', ids: references?.map(attachment => attachment.id) ?? [] });
+      if (attachmentFailure) throw attachmentFailure;
+      return attachments;
+    } },
+    '@/lib/admin-quotes/attachment-policy': attachmentPolicy,
+    '@/lib/admin-quotes/pdf': { renderQuotePdf: async (saved, suppliedImages, suppliedAttachments) => {
       assert.equal(suppliedImages, images);
+      assert.equal(suppliedAttachments, attachments);
+      assert.equal(saved, selected);
       calls.push({ kind: 'render', revision: saved.revision });
-      return Buffer.from('%PDF-1.7 fixture');
+      if (renderFailure) throw renderFailure;
+      return pdfSize === null ? Buffer.from('%PDF-1.7 fixture') : Buffer.alloc(pdfSize);
     } },
   });
   return { ...route, calls, context: { params: Promise.resolve({ id: record.id }) } };
@@ -367,7 +490,8 @@ test('PDF route uses the guarded revision, returns a private attachment and allo
     assert.equal(response.status, 200);
     assert.equal(h.calls[0].kind, 'guarded-read'); assert.equal(h.calls[0].revision, 2);
     assert.equal(h.calls[1].kind, 'images');
-    assert.equal(h.calls[2].kind, 'render'); assert.equal(h.calls[2].revision, 2);
+    assert.equal(h.calls[2].kind, 'attachments'); assert.deepEqual(h.calls[2].ids, [attachmentIdA]);
+    assert.equal(h.calls[3].kind, 'render'); assert.equal(h.calls[3].revision, 2);
     assert.equal(response.headers.get('Content-Type'), 'application/pdf');
     assert.match(response.headers.get('Cache-Control'), /private.*no-store/);
     assert.equal(response.headers.get('X-Content-Type-Options'), 'nosniff');
@@ -387,4 +511,44 @@ test('PDF route does not render for denied access, missing records or invalid re
     assert.equal((await h.GET(new Request(`https://shop.example/api/admin/orcamentos/id/pdf?revision=${revision}`), h.context)).status, 400);
     assert.equal(h.calls.length, 0);
   }
+});
+
+test('PDF route returns explicit private errors for attachment failures and never returns partial PDF bytes', async () => {
+  for (const options of [
+    { attachmentFailure: new QuoteAttachmentError('Uma maquete anexada já não está disponível.', 404), expectedStatus: 404 },
+    { renderFailure: new QuoteAttachmentError('A maquete anexada não pôde ser lida.', 422), expectedStatus: 422 },
+    { renderFailure: new Error('PRIVATE parser or infrastructure details'), expectedStatus: 500 },
+  ]) {
+    const h = routeHarness(options);
+    const response = await h.GET(new Request('https://shop.example/api/admin/orcamentos/id/pdf'), h.context);
+    assert.equal(response.status, options.expectedStatus);
+    assert.match(response.headers.get('Content-Type'), /application\/json/);
+    assert.match(response.headers.get('Cache-Control'), /private.*no-store/);
+    assert.equal(response.headers.get('X-Content-Type-Options'), 'nosniff');
+    assert.equal(response.headers.get('Content-Disposition'), null);
+    const body = await response.json();
+    assert.match(body.error, /^Não foi possível gerar o PDF/);
+    assert.doesNotMatch(body.error, /PRIVATE/);
+    if (options.attachmentFailure) {
+      assert.match(body.error, /maquete anexada já não está disponível/);
+      assert.equal(h.calls.filter(call => call.kind === 'render').length, 0);
+    }
+  }
+});
+
+test('PDF route caps the final response at 4 MiB and still supports legacy documents without attachments', async () => {
+  const limit = 4 * 1024 * 1024;
+  const accepted = routeHarness({ pdfSize: limit, legacy: true });
+  const response = await accepted.GET(new Request('https://shop.example/api/admin/orcamentos/id/pdf'), accepted.context);
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.get('Content-Type'), 'application/pdf');
+  assert.deepEqual(accepted.calls.find(call => call.kind === 'attachments').ids, []);
+  const oversized = routeHarness({ pdfSize: limit + 1 });
+  const rejected = await oversized.GET(new Request('https://shop.example/api/admin/orcamentos/id/pdf'), oversized.context);
+  assert.equal(rejected.status, 413);
+  assert.match(rejected.headers.get('Cache-Control'), /private.*no-store/);
+  assert.equal(rejected.headers.get('Content-Disposition'), null);
+  const body = await rejected.json();
+  assert.match(body.error, /^Não foi possível gerar o PDF/);
+  assert.match(body.error, /4 MiB/);
 });

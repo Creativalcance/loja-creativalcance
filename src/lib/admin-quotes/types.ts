@@ -17,6 +17,14 @@ export type QuoteImage = {
   kind: "product" | "mockup";
 };
 
+/** A private PDF snapshot retained with the quote revision. */
+export type QuoteAttachment = {
+  id: string;
+  name: string;
+  size: number;
+  pageCount: number;
+};
+
 export type QuoteCatalogImageOption = {
   id: string;
   url: string;
@@ -57,6 +65,7 @@ export type QuoteInput = {
   currency: "EUR";
   status: QuoteStatus;
   items: QuoteItem[];
+  attachments?: QuoteAttachment[];
   discountPercent: number;
   shippingNet: number;
   shippingVatRate: number;

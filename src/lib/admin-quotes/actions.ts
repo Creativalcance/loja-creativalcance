@@ -8,6 +8,7 @@ import { getEffectiveMinimumOrderQuantity } from "@/lib/commerce/minimum-order-q
 import { calculateQuote, createEmptyQuote, quoteInputSchema } from "./model";
 import { getQuote } from "./data";
 import { validateQuoteImages } from "./images";
+import { validateQuoteAttachments } from "./attachments";
 import type {
   QuoteActionResult, QuoteCatalogProduct, QuoteCustomerOption, QuoteInput, QuoteRecord,
 } from "./types";
@@ -29,6 +30,7 @@ function mutationError(error: { code?: string; message?: string }): string {
   if (error.message === "QUOTE_CUSTOMER_INVALID") return "O cliente associado já não está disponível. Selecione outro cliente ou utilize os dados preenchidos sem associação.";
   if (error.message === "QUOTE_REQUEST_INVALID") return "O pedido de origem já não está disponível.";
   if (error.message === "QUOTE_IMAGE_INVALID") return "Uma miniatura já não está disponível. Escolha outra fotografia ou remova a imagem do artigo.";
+  if (error.message === "QUOTE_ATTACHMENT_INVALID") return "Um anexo já não está disponível ou não é válido. Volte a carregá-lo ou remova-o do orçamento.";
   if (error.code === "42501") return "Não foi possível confirmar a autorização para esta alteração.";
   if (["22023", "22P02", "23514", "23503", "22003"].includes(error.code ?? "")) return "Os dados do orçamento não são válidos. Reveja os artigos, os valores e as datas.";
   return "Não foi possível guardar o orçamento. Tente novamente.";
@@ -44,6 +46,10 @@ async function mutate(
 ): Promise<QuoteActionResult<QuoteRecord>> {
   if (document && !(await validateQuoteImages(document.items))) {
     return failure("Uma miniatura já não está disponível. Escolha outra fotografia ou remova a imagem do artigo.");
+  }
+  if (document) {
+    try { await validateQuoteAttachments(document.attachments); }
+    catch { return failure("Um anexo já não está disponível ou não é válido. Volte a carregá-lo ou remova-o do orçamento."); }
   }
   // Totals, actor, number and revision are never accepted from the browser.
   const result = await createSupabaseAdminClient().rpc("admin_quote_mutate", {

@@ -75,7 +75,7 @@ export async function listQuotes(filters: QuoteListFilters = {}): Promise<QuoteL
   if (filters.status === "expired") query = query.eq("status", "sent").lt("valid_until", quoteToday());
   else if (QUOTE_STATUSES.includes(filters.status as QuoteStatus)) {
     query = query.eq("status", filters.status!);
-    if (filters.status === "sent") query = query.gte("valid_until", quoteToday());
+    if (filters.status === "sent") query = query.or(`valid_until.is.null,valid_until.gte.${quoteToday()}`);
   }
   const [rows, statistics] = await Promise.all([
     query.order("updated_at", { ascending: false }).order("id").range((page - 1) * PAGE_SIZE, page * PAGE_SIZE - 1),
@@ -85,7 +85,7 @@ export async function listQuotes(filters: QuoteListFilters = {}): Promise<QuoteL
   const quotes: QuoteSummary[] = (rows.data ?? []).map((row) => ({
     id: row.id, number: row.number, revision: row.revision, title: row.title,
     customerName: row.customer_name, customerEmail: row.customer_email, status: row.status as QuoteStatus,
-    issueDate: row.issue_date, validUntil: row.valid_until,
+    issueDate: row.issue_date, validUntil: row.valid_until ?? "",
     netCents: Number(row.net_cents), grossCents: Number(row.gross_cents),
     archived: row.archived, updatedAt: row.updated_at,
   }));

@@ -32,6 +32,13 @@ export const quoteImageSchema = z.object({
   kind: z.enum(["product", "mockup"]),
 });
 
+export const quoteAttachmentSchema = z.object({
+  id: z.string().uuid("Identificador de anexo inválido."),
+  name: text(180).min(1, "Indique o nome do anexo."),
+  size: z.number().int().min(1).max(2 * 1024 * 1024, "Cada PDF pode ter até 2 MB."),
+  pageCount: z.number().int().min(1).max(12, "Cada PDF pode ter até 12 páginas."),
+});
+
 export const quoteInputSchema = z.object({
   title: text(160).min(1, "Indique o título do orçamento."),
   reference: text(120),
@@ -46,7 +53,7 @@ export const quoteInputSchema = z.object({
     message: "Indique o nome do cliente ou da empresa.", path: ["name"],
   }),
   issueDate: date,
-  validUntil: date,
+  validUntil: z.union([z.literal(""), date]),
   currency: z.literal("EUR"),
   status: z.enum(QUOTE_STATUSES),
   items: z.array(z.object({
@@ -65,6 +72,7 @@ export const quoteInputSchema = z.object({
     if (item.variantId && !item.productId) ctx.addIssue({ code: "custom", path: ["variantId"], message: "A variante tem de pertencer a um artigo do catálogo." });
     if (item.vatRate === 0 && !item.vatExemptionReason) ctx.addIssue({ code: "custom", path: ["vatExemptionReason"], message: "Indique o motivo da aplicação de IVA a 0%." });
   })).max(100, "Cada orçamento pode conter até 100 artigos."),
+  attachments: z.array(quoteAttachmentSchema).max(3, "Cada orçamento pode ter até 3 anexos PDF.").optional(),
   discountPercent: percentage("Desconto global"),
   shippingNet: decimal(1_000_000, 2, "Portes"),
   shippingVatRate: percentage("IVA dos portes"),
@@ -72,7 +80,10 @@ export const quoteInputSchema = z.object({
   paymentTerms: text(1500), deliveryTerms: text(1500), personalizationTerms: text(2000),
   publicNotes: text(5000), internalNotes: text(5000),
 }).superRefine((input, ctx) => {
-  if (input.validUntil < input.issueDate) ctx.addIssue({ code: "custom", path: ["validUntil"], message: "A validade não pode ser anterior à data do orçamento." });
+  if (input.validUntil && input.validUntil < input.issueDate) ctx.addIssue({ code: "custom", path: ["validUntil"], message: "A validade não pode ser anterior à data do orçamento." });
+  const attachments = input.attachments ?? [];
+  if (new Set(attachments.map((attachment) => attachment.id)).size !== attachments.length) ctx.addIssue({ code: "custom", path: ["attachments"], message: "O mesmo anexo não pode ser adicionado duas vezes." });
+  if (attachments.reduce((size, attachment) => size + attachment.size, 0) > 2 * 1024 * 1024) ctx.addIssue({ code: "custom", path: ["attachments"], message: "Os anexos do orçamento não podem exceder 2 MB no total." });
   if (input.status !== "draft" && input.items.length === 0) ctx.addIssue({ code: "custom", path: ["items"], message: "Adicione pelo menos um artigo antes de alterar o estado do orçamento." });
   if (new Set(input.items.map((item) => item.id)).size !== input.items.length) ctx.addIssue({ code: "custom", path: ["items"], message: "Existem artigos com identificadores repetidos." });
   if (input.shippingNet > 0 && input.shippingVatRate === 0 && !input.shippingVatExemptionReason) ctx.addIssue({ code: "custom", path: ["shippingVatExemptionReason"], message: "Indique o motivo da aplicação de IVA a 0% nos portes." });
@@ -191,7 +202,7 @@ export function quoteToday(): string {
   return `${part("year")}-${part("month")}-${part("day")}`;
 }
 export function isQuoteExpired(document: Pick<QuoteInput, "status" | "validUntil">): boolean {
-  return document.status === "sent" && document.validUntil < quoteToday();
+  return document.status === "sent" && Boolean(document.validUntil) && document.validUntil < quoteToday();
 }
 export function formatQuoteMoney(valueCents: number): string {
   return new Intl.NumberFormat("pt-PT", { style: "currency", currency: "EUR" }).format(valueCents / 100);
@@ -210,7 +221,7 @@ export function createEmptyQuote(): QuoteInput {
   return {
     title: "Proposta comercial", reference: "", customerId: null, sourceRequestId: null,
     customer: { name: "", company: "", email: "", phone: "", taxId: "", address: "", postalCode: "", city: "", country: "Portugal" },
-    issueDate: today, validUntil: expiry.toISOString().slice(0, 10), currency: "EUR", status: "draft", items: [],
+    issueDate: today, validUntil: expiry.toISOString().slice(0, 10), currency: "EUR", status: "draft", items: [], attachments: [],
     discountPercent: 0, shippingNet: 0, shippingVatRate: 23, shippingVatExemptionReason: "",
     paymentTerms: "", deliveryTerms: "", personalizationTerms: "", publicNotes: "", internalNotes: "",
   };

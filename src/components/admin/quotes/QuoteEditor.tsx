@@ -8,6 +8,7 @@ import { duplicateQuoteAction, saveQuoteAction, setQuoteArchiveAction } from "@/
 import { calculateQuote, createEmptyQuoteItem, formatQuoteMoney, isQuoteExpired, quoteInputSchema } from "@/lib/admin-quotes/model";
 import { QUOTE_OWNERSHIP_NOTE, QUOTE_STATUSES, QUOTE_STATUS_LABELS, type QuoteCustomer, type QuoteHistoryEntry, type QuoteInput, type QuoteItem, type QuoteRecord } from "@/lib/admin-quotes/types";
 import QuoteCatalogPicker from "./QuoteCatalogPicker";
+import QuoteAttachmentPicker from "./QuoteAttachmentPicker";
 import QuoteCustomerPicker from "./QuoteCustomerPicker";
 import QuoteDecimalInput from "./QuoteDecimalInput";
 import QuoteDialog from "./QuoteDialog";
@@ -49,6 +50,12 @@ export default function QuoteEditor({ initialDocument, initialRecord = null, his
   const [imageWarnings, setImageWarnings] = useState<Record<string, string>>({});
   const [pendingImageCount, setPendingImageCount] = useState(0);
   const pendingImages = useRef(new Set<string>());
+  const [attachmentBusy, setAttachmentBusy] = useState(false);
+  const pendingAttachment = useRef(false);
+  const onAttachmentBusyChange = useCallback((loading: boolean) => {
+    pendingAttachment.current = loading;
+    setAttachmentBusy(loading);
+  }, []);
   const onImageBusyChange = useCallback((itemId: string, loading: boolean) => {
     if (pendingImages.current.has(itemId) === loading) return;
     if (loading) pendingImages.current.add(itemId);
@@ -59,7 +66,7 @@ export default function QuoteEditor({ initialDocument, initialRecord = null, his
   const hasUnsavedChanges = isDirty || (!record && Boolean(quote.sourceRequestId));
   const archived = record?.archived ?? false;
   const disabled = Boolean(busy) || archived;
-  const operationDisabled = Boolean(busy) || pendingImageCount > 0;
+  const operationDisabled = Boolean(busy) || pendingImageCount > 0 || attachmentBusy;
   const expired = isQuoteExpired(quote);
   const zeroPriceItems = quote.items.filter((item) => item.unitPrice === 0);
   const currentRevisionChanged = Boolean(initialRecord && record && initialRecord.revision > record.revision);
@@ -69,7 +76,7 @@ export default function QuoteEditor({ initialDocument, initialRecord = null, his
   }, [quote]);
   const totals = calculation.totals;
 
-  useQuoteLeaveGuard(hasUnsavedChanges || pendingImageCount > 0);
+  useQuoteLeaveGuard(hasUnsavedChanges || pendingImageCount > 0 || attachmentBusy);
   useEffect(() => () => { if (previewUrlRef.current) URL.revokeObjectURL(previewUrlRef.current); }, []);
 
   function clearFieldErrors(paths: string[]) {
@@ -135,7 +142,8 @@ export default function QuoteEditor({ initialDocument, initialRecord = null, his
   }
 
   function focusField(path: string) {
-    const element = document.getElementById(quoteFieldId(path));
+    const element = document.getElementById(quoteFieldId(path))
+      ?? (path.startsWith("attachments") ? document.getElementById(quoteFieldId("attachments")) : null);
     const details = element?.closest("details");
     if (details) details.open = true;
     window.requestAnimationFrame(() => {
@@ -176,6 +184,12 @@ export default function QuoteEditor({ initialDocument, initialRecord = null, his
     const url = `/api/admin/orcamentos/${saved.id}/pdf?revision=${revision}${display ? "&preview=1" : ""}`;
     const response = await fetch(url, { credentials: "same-origin", cache: "no-store" });
     if (!response.ok || !response.headers.get("content-type")?.includes("application/pdf")) {
+      if (response.headers.get("content-type")?.includes("application/json")) {
+        const detail: unknown = await response.json().catch(() => null);
+        if (detail && typeof detail === "object" && "error" in detail && typeof detail.error === "string" && detail.error.startsWith("Não foi possível gerar o PDF")) {
+          throw new Error(detail.error);
+        }
+      }
       throw new Error("Não foi possível gerar o PDF. O orçamento guardado continua disponível. Tente novamente ou atualize a sessão.");
     }
     const blob = await response.blob();
@@ -195,7 +209,7 @@ export default function QuoteEditor({ initialDocument, initialRecord = null, his
   }
 
   async function run(operation: Exclude<Operation, "history">) {
-    if (operationRef.current || pendingImages.current.size) return;
+    if (operationRef.current || pendingImages.current.size || pendingAttachment.current) return;
     operationRef.current = true; setBusy(operation); setSaveError(""); setNotice("");
     const wasNew = !record;
     let saved: QuoteRecord | null = null;
@@ -227,7 +241,7 @@ export default function QuoteEditor({ initialDocument, initialRecord = null, his
   }
 
   async function previewHistory(revision: number) {
-    if (operationRef.current || pendingImages.current.size || !record) return;
+    if (operationRef.current || pendingImages.current.size || pendingAttachment.current || !record) return;
     operationRef.current = true; setBusy("history"); setSaveError("");
     try { await getPdf(record, revision, true, true); }
     catch (error) { setSaveError(pdfOperationError(error, "Não foi possível abrir esta versão do PDF. Verifique a ligação e tente novamente.")); }
@@ -305,7 +319,7 @@ export default function QuoteEditor({ initialDocument, initialRecord = null, his
                 <QuoteField label="Referência do cliente / projeto" path="reference" error={errorFor("reference")}><input {...inputProps("reference")} value={quote.reference} onChange={(event) => updateField("reference", event.target.value)} maxLength={120} className={quoteFieldClass} /></QuoteField>
                 <div className="grid grid-cols-2 gap-3">
                   <QuoteField label="Data" path="issueDate" error={errorFor("issueDate")} required><input {...inputProps("issueDate")} type="date" min="2000-01-01" max="2100-12-31" value={quote.issueDate} onChange={(event) => updateField("issueDate", event.target.value)} className={quoteFieldClass} /></QuoteField>
-                  <QuoteField label="Válido até" path="validUntil" error={errorFor("validUntil")} required><input {...inputProps("validUntil")} type="date" min={quote.issueDate || "2000-01-01"} max="2100-12-31" value={quote.validUntil} onChange={(event) => updateField("validUntil", event.target.value)} className={quoteFieldClass} /></QuoteField>
+                  <QuoteField label="Validade (opcional)" path="validUntil" error={errorFor("validUntil")} hint="Deixe em branco se não estiver definida."><input {...inputProps("validUntil")} type="date" min={quote.issueDate || "2000-01-01"} max="2100-12-31" value={quote.validUntil} onChange={(event) => updateField("validUntil", event.target.value)} className={quoteFieldClass} />{quote.validUntil ? <button type="button" className="mt-1 inline-flex min-h-8 items-center text-xs font-medium text-neutral-500 underline underline-offset-2 hover:text-neutral-900" disabled={disabled} onClick={() => updateField("validUntil", "")}>Limpar validade</button> : null}</QuoteField>
                 </div>
                 <QuoteField label="Estado" path="status" error={errorFor("status")} hint="O estado «Enviado» regista um envio manual. Não envia e-mails."><select {...inputProps("status")} value={quote.status} onChange={(event) => updateField("status", event.target.value as QuoteInput["status"])} className={quoteFieldClass}>{QUOTE_STATUSES.map((status) => <option key={status} value={status}>{QUOTE_STATUS_LABELS[status]}</option>)}</select></QuoteField>
               </div>
@@ -353,6 +367,10 @@ export default function QuoteEditor({ initialDocument, initialRecord = null, his
                 </div>
               </div>
             </QuoteSection>
+
+            <QuoteSection number="07" title="Maquetes e anexos">
+              <QuoteAttachmentPicker attachments={quote.attachments ?? []} disabled={disabled} error={errorFor("attachments") || Object.entries(fieldErrors).find(([path]) => path.startsWith("attachments."))?.[1]} onChange={(attachments) => updateField("attachments", attachments)} onBusyChange={onAttachmentBusyChange} />
+            </QuoteSection>
           </fieldset>
 
           <aside className="min-w-0 space-y-4 xl:sticky xl:top-6">
@@ -399,8 +417,8 @@ export default function QuoteEditor({ initialDocument, initialRecord = null, his
 
         <div className="flex flex-wrap items-center justify-between gap-4">
           <p className={`flex items-center gap-2 text-xs ${isDirty || !record ? "text-amber-800" : "text-neutral-500"}`} role="status" aria-live="polite">
-            {busy || pendingImageCount > 0 ? <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" /> : isDirty || !record ? <span className="h-2 w-2 rounded-full bg-amber-500" /> : <Check className="h-3.5 w-3.5 text-emerald-600" aria-hidden="true" />}
-            {busy ? "Operação em curso…" : pendingImageCount > 0 ? "A carregar miniaturas. Aguarde antes de guardar ou exportar." : isDirty ? "Alterações por guardar" : !record ? "Ainda não guardado" : `Guardado em ${formatQuoteDateTime(record.updatedAt)}`}
+            {busy || pendingImageCount > 0 || attachmentBusy ? <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" /> : isDirty || !record ? <span className="h-2 w-2 rounded-full bg-amber-500" /> : <Check className="h-3.5 w-3.5 text-emerald-600" aria-hidden="true" />}
+            {busy ? "Operação em curso…" : attachmentBusy ? "A carregar anexos. Aguarde antes de guardar ou exportar." : pendingImageCount > 0 ? "A carregar miniaturas. Aguarde antes de guardar ou exportar." : isDirty ? "Alterações por guardar" : !record ? "Ainda não guardado" : `Guardado em ${formatQuoteDateTime(record.updatedAt)}`}
           </p>
           <div className="flex w-full flex-wrap gap-2 sm:w-auto">
             {!archived ? <button type="submit" form="quote-editor-form" disabled={operationDisabled || (Boolean(record) && !isDirty)} className={quoteButtonClass}><Save className="h-4 w-4" aria-hidden="true" />{saveLabel}</button> : null}

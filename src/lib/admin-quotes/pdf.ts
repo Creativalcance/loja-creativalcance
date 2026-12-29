@@ -4,6 +4,7 @@ import { readFile } from "node:fs/promises";
 import path from "node:path";
 import fontkit from "@pdf-lib/fontkit";
 import { PDFDocument, PDFFont, PDFImage, PDFPage, rgb, type RGB } from "pdf-lib";
+import { QuoteAttachmentError } from "./attachment-policy";
 import { QUOTE_OWNERSHIP_NOTE, QUOTE_STATUS_LABELS, type QuoteItem, type QuoteLineTotals, type QuoteRecord } from "./types";
 
 const PAGE_WIDTH = 595.28;
@@ -147,7 +148,7 @@ class QuoteLayout {
     this.heading("PROPOSTA COMERCIAL");
     this.paragraph(document.title || "Proposta de fornecimento", { size: 21, font: this.bold, leading: 26 });
     this.y += 7;
-    const metadata = [document.reference ? `Referência: ${document.reference}` : "", document.validUntil ? `Válido até ${date(document.validUntil)}` : ""].filter(Boolean).join("  ·  ");
+    const metadata = [document.reference ? `Referência: ${document.reference}` : "", document.validUntil ? `Válido até ${date(document.validUntil)}` : "Validade por confirmar"].filter(Boolean).join("  ·  ");
     if (metadata) this.paragraph(metadata, { size: 8.5, color: COLORS.grey, leading: 12 });
     this.y += 15;
 
@@ -343,6 +344,27 @@ class QuoteLayout {
     }
   }
 
+  attachmentSummary() {
+    const attachments = this.quote.document.attachments ?? [];
+    if (!attachments.length) return;
+    const lines = attachments.flatMap((attachment, index) => wrap(
+      `${index + 1}. ${attachment.name} · ${attachment.pageCount} ${attachment.pageCount === 1 ? "página" : "páginas"}`,
+      this.regular, 8, WIDTH,
+    ));
+    // The full documents always follow the quotation. Do not create an almost
+    // empty quotation page just to repeat their filenames in an index.
+    if (this.y + 8 + 22 + lines.length * 11 <= CONTENT_BOTTOM) {
+      this.y += 8;
+      this.heading("ANEXOS INCLUÍDOS NO FINAL");
+      for (const line of lines) { this.text(line, MARGIN, this.y, 8, this.regular, COLORS.grey); this.y += 11; }
+    } else if (this.y + 15 <= CONTENT_BOTTOM) {
+      const count = attachments.reduce((sum, attachment) => sum + attachment.pageCount, 0);
+      this.y += 4;
+      this.text(`Anexos incluídos no final: ${attachments.length} ${attachments.length === 1 ? "documento" : "documentos"}, ${count} ${count === 1 ? "página" : "páginas"}.`, MARGIN, this.y, 8, this.regular, COLORS.grey);
+      this.y += 11;
+    }
+  }
+
   footers() {
     const pages = this.pdf.getPages();
     const note = wrap(QUOTE_OWNERSHIP_NOTE, this.regular, 7, WIDTH);
@@ -358,14 +380,33 @@ class QuoteLayout {
   }
 }
 
-/** Render the persisted revision and its financial snapshot, using only supplied image bytes. */
-export async function renderQuotePdf(quote: QuoteRecord, images?: ReadonlyMap<string, Uint8Array>): Promise<Uint8Array> {
+/** Render the persisted revision and its financial snapshot, using only supplied assets. */
+export async function renderQuotePdf(
+  quote: QuoteRecord,
+  images?: ReadonlyMap<string, Uint8Array>,
+  attachments?: ReadonlyMap<string, Uint8Array>,
+): Promise<Uint8Array> {
   const savedLines = new Map(quote.totals.lines.map((line) => [line.id, line]));
   if ((!quote.document.items.length && quote.document.status !== "draft") || quote.document.items.some((item) => !savedLines.has(item.id))) {
     throw new Error("O orçamento não tem um resumo financeiro válido para todos os artigos.");
   }
-  const assets = await loadAssets();
   const pdf = await PDFDocument.create();
+  const attachmentPages: PDFPage[] = [];
+  for (const attachment of quote.document.attachments ?? []) {
+    const bytes = attachments?.get(attachment.id);
+    if (!bytes?.byteLength) {
+      throw new QuoteAttachmentError(`O anexo «${clean(attachment.name)}» não está disponível. O PDF não foi exportado para evitar um documento incompleto.`, 404);
+    }
+    try {
+      if (bytes.byteLength !== attachment.size) throw new Error("Attachment size does not match the saved revision");
+      const source = await PDFDocument.load(bytes, { updateMetadata: false, throwOnInvalidObject: true });
+      if (source.getPageCount() < 1 || source.getPageCount() !== attachment.pageCount) throw new Error("Attachment page count does not match the saved revision");
+      attachmentPages.push(...await pdf.copyPages(source, source.getPageIndices()));
+    } catch {
+      throw new QuoteAttachmentError(`O anexo «${clean(attachment.name)}» não pôde ser lido ou não corresponde à versão guardada. O PDF não foi exportado para evitar um documento incompleto.`, 422);
+    }
+  }
+  const assets = await loadAssets();
   pdf.registerFontkit(fontkit);
   const [regular, bold, logo] = await Promise.all([
     // Keep the original glyph IDs: subsetting these Inter builds drops
@@ -403,6 +444,15 @@ export async function renderQuotePdf(quote: QuoteRecord, images?: ReadonlyMap<st
   }
   layout.financialSummary();
   layout.conditions();
+  layout.attachmentSummary();
+  // Only the quotation receives our header/footer. The copied attachment pages
+  // keep their original content, dimensions, orientation and page numbering.
   layout.footers();
-  return pdf.save();
+  for (const page of attachmentPages) pdf.addPage(page);
+  try {
+    return await pdf.save();
+  } catch (error) {
+    if (attachmentPages.length) throw new QuoteAttachmentError("Não foi possível concluir o PDF com todos os anexos. Nenhum documento foi exportado.", 422);
+    throw error;
+  }
 }

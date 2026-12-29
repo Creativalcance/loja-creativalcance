@@ -27,7 +27,7 @@ function input() {
 function persisted(doc = input(), revision = 2) {
   return { id: quoteId, number: 'ORC-2026-000001', revision, document: doc, totals: model.calculateQuote(doc), archived: false, createdAt: '2026-12-21T12:00:00Z', updatedAt: '2026-12-21T12:00:00Z' };
 }
-function harness({ authorized = true, rpcError = null, throws = false, original = persisted(), imagesAvailable = true } = {}) {
+function harness({ authorized = true, rpcError = null, throws = false, original = persisted(), imagesAvailable = true, attachmentsAvailable = true } = {}) {
   const calls = [];
   const actions = load('src/lib/admin-quotes/actions.ts', {
     '@/lib/auth/assert-admin': { assertAdminAccess: async path => {
@@ -47,10 +47,37 @@ function harness({ authorized = true, rpcError = null, throws = false, original 
     'next/cache': { revalidatePath: path => calls.push({ kind: 'refresh', path }) },
     './model': model,
     './images': { validateQuoteImages: async () => imagesAvailable },
+    './attachments': { validateQuoteAttachments: async () => { if (!attachmentsAvailable) throw new Error('missing attachment'); } },
     './data': { getQuote: async id => { calls.push({ kind: 'read', id }); return original; } },
   });
   return { actions, calls };
 }
+
+test('saving and duplicating preserve PDF snapshot references while removal leaves the old revision intact', async () => {
+  const doc = input();
+  const attachment = { id: '357829cb-2cb2-4c65-90a0-81d02db8eac5', name: 'Maquete.pdf', size: 1024, pageCount: 2 };
+  doc.attachments = [attachment];
+  doc.validUntil = '';
+  const original = persisted(doc);
+  const h = harness({ original });
+  assert.equal((await h.actions.saveQuoteAction(doc, quoteId, 2)).ok, true);
+  assert.equal(h.calls.find(c => c.kind === 'rpc').args.p_document.attachments[0].id, attachment.id);
+  const copy = harness({ original });
+  assert.equal((await copy.actions.duplicateQuoteAction(quoteId, 2)).ok, true);
+  assert.equal(copy.calls.find(c => c.kind === 'rpc').args.p_document.attachments[0].id, attachment.id);
+  const removed = harness({ original });
+  assert.equal((await removed.actions.saveQuoteAction({ ...doc, attachments: [] }, quoteId, 2)).ok, true);
+  assert.equal(original.document.attachments[0].id, attachment.id);
+  assert.equal(removed.calls.find(c => c.kind === 'rpc').args.p_totals.grossCents, original.totals.grossCents);
+});
+
+test('an unavailable PDF prevents a mutation and never exposes database details', async () => {
+  const h = harness({ attachmentsAvailable: false });
+  const result = await h.actions.saveQuoteAction(input());
+  assert.equal(result.ok, false);
+  assert.match(result.error, /anexo/);
+  assert.equal(h.calls.some(c => c.kind === 'rpc'), false);
+});
 
 test('every mutation and lookup authenticates before reaching the private database', async () => {
   const h = harness({ authorized: false });
