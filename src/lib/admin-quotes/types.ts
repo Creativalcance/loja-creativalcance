@@ -10,6 +10,24 @@ export type QuoteCustomer = {
   address: string; postalCode: string; city: string; country: string;
 };
 
+/** An immutable, private thumbnail. Historical quotes never read the live catalogue. */
+export type QuoteImage = {
+  id: string;
+  alt: string;
+  kind: "product" | "mockup";
+};
+
+export type QuoteCatalogImageOption = {
+  id: string;
+  url: string;
+  alt: string;
+  matchesVariant: boolean;
+};
+export type QuoteCatalogImages = {
+  images: QuoteCatalogImageOption[];
+  recommendedId: string | null;
+};
+
 export type QuoteItem = {
   id: string;
   productId: string | null;
@@ -18,6 +36,7 @@ export type QuoteItem = {
   name: string;
   description: string;
   personalization: string;
+  image?: QuoteImage | null;
   quantity: number;
   unit: string;
   unitPrice: number;

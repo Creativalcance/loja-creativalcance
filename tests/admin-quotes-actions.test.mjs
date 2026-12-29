@@ -27,7 +27,7 @@ function input() {
 function persisted(doc = input(), revision = 2) {
   return { id: quoteId, number: 'ORC-2026-000001', revision, document: doc, totals: model.calculateQuote(doc), archived: false, createdAt: '2026-12-21T12:00:00Z', updatedAt: '2026-12-21T12:00:00Z' };
 }
-function harness({ authorized = true, rpcError = null, throws = false, original = persisted() } = {}) {
+function harness({ authorized = true, rpcError = null, throws = false, original = persisted(), imagesAvailable = true } = {}) {
   const calls = [];
   const actions = load('src/lib/admin-quotes/actions.ts', {
     '@/lib/auth/assert-admin': { assertAdminAccess: async path => {
@@ -46,6 +46,7 @@ function harness({ authorized = true, rpcError = null, throws = false, original 
     '@/lib/commerce/minimum-order-quantity': { getEffectiveMinimumOrderQuantity: () => 1 },
     'next/cache': { revalidatePath: path => calls.push({ kind: 'refresh', path }) },
     './model': model,
+    './images': { validateQuoteImages: async () => imagesAvailable },
     './data': { getQuote: async id => { calls.push({ kind: 'read', id }); return original; } },
   });
   return { actions, calls };
@@ -106,6 +107,39 @@ test('a concurrent edit reports a conflict without refresh, false success, or le
   assert.match(result.error, /noutra sessão/);
   assert.doesNotMatch(result.error, /private/);
   assert.equal(h.calls.some(call => call.kind === 'refresh'), false);
+});
+
+test('saving, duplicating and removing a thumbnail preserve prices and the prior snapshot', async () => {
+  const doc = input();
+  const image = { id: '659111af-93d6-4f4e-9ef7-0818267b7ef3', alt: 'Fotografia do artigo', kind: 'product' };
+  doc.items[0].image = image;
+  const saved = harness({ original: persisted(doc) });
+  const result = await saved.actions.saveQuoteAction(doc, quoteId, 2);
+  assert.equal(result.ok, true);
+  assert.equal(result.data.document.items[0].image.id, image.id);
+  assert.equal(result.data.totals.grossCents, 48585);
+
+  const duplicated = await saved.actions.duplicateQuoteAction(quoteId, 2);
+  assert.equal(duplicated.ok, true);
+  assert.equal(duplicated.data.document.items[0].image.id, image.id);
+  assert.notEqual(duplicated.data.document.items[0].id, doc.items[0].id);
+
+  const removed = structuredClone(doc); removed.items[0].image = null;
+  const withoutImage = await saved.actions.saveQuoteAction(removed, quoteId, 2);
+  assert.equal(withoutImage.ok, true);
+  assert.equal(withoutImage.data.document.items[0].image, null);
+  assert.equal(withoutImage.data.totals.grossCents, 48585);
+  assert.equal(doc.items[0].image.id, image.id);
+});
+
+test('an unknown thumbnail cannot be persisted in a quote', async () => {
+  const h = harness({ imagesAvailable: false });
+  const doc = input();
+  doc.items[0].image = { id: '659111af-93d6-4f4e-9ef7-0818267b7ef3', alt: 'Artigo', kind: 'product' };
+  const result = await h.actions.saveQuoteAction(doc);
+  assert.equal(result.ok, false);
+  assert.match(result.error, /miniatura/);
+  assert.equal(h.calls.some(call => call.kind === 'rpc'), false);
 });
 
 test('database exceptions are presented without exposing infrastructure details', async () => {

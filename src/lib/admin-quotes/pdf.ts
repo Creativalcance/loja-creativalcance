@@ -23,6 +23,7 @@ const COLORS = {
 };
 
 type TextLine = { text: string; font: PDFFont; size: number; height: number; color: RGB };
+type ItemTextLine = TextLine & { offset: number };
 type Assets = { regular: Buffer; bold: Buffer; logo: Buffer };
 let assetsPromise: Promise<Assets> | undefined;
 
@@ -193,8 +194,8 @@ class QuoteLayout {
     }
   }
 
-  tableHeader() {
-    this.ensure(76);
+  tableHeader(firstRowHeight = 46) {
+    this.ensure(30 + firstRowHeight);
     this.rect(MARGIN, this.y, WIDTH, 30, COLORS.navy);
     this.text("ARTIGO / PERSONALIZAÇÃO", MARGIN + 9, this.y + 10, 7.3, this.bold, COLORS.white);
     this.right("QTD.", 293, this.y + 10, 7.3, this.bold, COLORS.white);
@@ -207,29 +208,46 @@ class QuoteLayout {
     this.y += 30;
   }
 
-  item(item: QuoteItem, saved: QuoteLineTotals, index: number) {
-    const lines: TextLine[] = [];
+  item(item: QuoteItem, saved: QuoteLineTotals, index: number, thumbnail?: PDFImage) {
+    const header: ItemTextLine[] = [];
+    const body: ItemTextLine[] = [];
     const width = 206;
-    const append = (value: string, size: number, font = this.regular, color = COLORS.navy, gap = 0) => {
+    const thumbnailSize = 60;
+    const headerOffset = thumbnail ? thumbnailSize + 10 : 0;
+    const append = (target: ItemTextLine[], value: string, size: number, font = this.regular, color = COLORS.navy, gap = 0, offset = 0) => {
       if (!value) return;
-      if (gap) lines.push({ text: "", font, size, height: gap, color });
-      for (const text of wrap(value, font, size, width)) lines.push({ text, font, size, color, height: size * 1.35 });
+      if (gap) target.push({ text: "", font, size, height: gap, color, offset });
+      for (const text of wrap(value, font, size, width - offset)) target.push({ text, font, size, color, height: size * 1.35, offset });
     };
-    append(item.name, 9.2, this.bold);
-    if (item.reference) append(`Ref. ${item.reference}`, 7.4, this.regular, COLORS.grey, 3);
-    append(item.description, 8, this.regular, COLORS.navy, 4);
-    if (item.personalization) append(`Personalização: ${item.personalization}`, 8, this.regular, COLORS.navy, 4);
-    if (item.vatRate === 0 && item.vatExemptionReason) append(`IVA: ${item.vatExemptionReason}`, 7.5, this.regular, COLORS.grey, 4);
+    append(header, item.name, 9.2, this.bold, COLORS.navy, 0, headerOffset);
+    if (item.reference) append(header, `Ref. ${item.reference}`, 7.4, this.regular, COLORS.grey, 3, headerOffset);
+    if (thumbnail && item.image?.kind === "mockup") append(header, "Simulação de personalização", 7, this.regular, COLORS.grey, 4, headerOffset);
+    const headerTextHeight = header.reduce((sum, line) => sum + line.height, 0);
+    if (thumbnail && headerTextHeight < thumbnailSize) {
+      header.push({ text: "", font: this.regular, size: 8, height: thumbnailSize - headerTextHeight, color: COLORS.navy, offset: 0 });
+    }
+    append(body, item.description, 8, this.regular, COLORS.navy, 4);
+    if (item.personalization) append(body, `Personalização: ${item.personalization}`, 8, this.regular, COLORS.navy, 4);
+    if (item.vatRate === 0 && item.vatExemptionReason) append(body, `IVA: ${item.vatExemptionReason}`, 7.5, this.regular, COLORS.grey, 4);
+    const lines = [...header, ...body];
     let first = true;
     const totalHeight = lines.reduce((sum, line) => sum + line.height, 18);
-    if (totalHeight <= CONTENT_BOTTOM - CONTENT_TOP - 30 && this.y + Math.max(50, totalHeight) > CONTENT_BOTTOM) {
-      this.newPage(); this.tableHeader();
+    const freshPageHeight = CONTENT_BOTTOM - CONTENT_TOP - 30;
+    // Keep the thumbnail/name together with the start of the description. Long
+    // descriptions still flow across pages; the photo and prices appear once.
+    const firstChunkHeight = Math.min(freshPageHeight, Math.max(50,
+      header.reduce((sum, line) => sum + line.height, 18)
+      + body.slice(0, 3).reduce((sum, line) => sum + line.height, 0)));
+    const startHeight = totalHeight <= freshPageHeight ? Math.max(50, totalHeight) : firstChunkHeight;
+    if (index === 0) this.tableHeader(startHeight);
+    else if (this.y + startHeight > CONTENT_BOTTOM) {
+      this.newPage(); this.tableHeader(startHeight);
     }
     while (lines.length) {
-      if (this.y + 52 > CONTENT_BOTTOM) { this.newPage(); this.tableHeader(); }
+      if (this.y + (first ? firstChunkHeight : 52) > CONTENT_BOTTOM) { this.newPage(); this.tableHeader(); }
       const continuedHeight = first ? 0 : 14;
       const available = CONTENT_BOTTOM - this.y - 18 - continuedHeight;
-      const chunk: TextLine[] = []; let height = 0;
+      const chunk: ItemTextLine[] = []; let height = 0;
       while (lines.length && height + lines[0].height <= available) {
         const line = lines.shift()!; chunk.push(line); height += line.height;
       }
@@ -237,7 +255,16 @@ class QuoteLayout {
       if (index % 2 === 0) this.rect(MARGIN, this.y, WIDTH, rowHeight, COLORS.card);
       let top = this.y + 9;
       if (!first) { this.text("Artigo (continuação)", MARGIN + 9, top, 7.5, this.bold, COLORS.grey); top += 14; }
-      for (const line of chunk) { this.text(line.text, MARGIN + 9, top, line.size, line.font, line.color); top += line.height; }
+      if (first && thumbnail) {
+        const fitted = thumbnail.scaleToFit(thumbnailSize, thumbnailSize);
+        this.rect(MARGIN + 9, top, thumbnailSize, thumbnailSize, COLORS.white);
+        this.page.drawImage(thumbnail, {
+          x: MARGIN + 9 + (thumbnailSize - fitted.width) / 2,
+          y: PAGE_HEIGHT - top - (thumbnailSize + fitted.height) / 2,
+          width: fitted.width, height: fitted.height,
+        });
+      }
+      for (const line of chunk) { this.text(line.text, MARGIN + 9 + line.offset, top, line.size, line.font, line.color); top += line.height; }
       if (first) {
         this.right(quantity(item.quantity), 293, this.y + 10, 9, this.bold, COLORS.navy, 32);
         this.right(item.unit || "un.", 293, this.y + 24, 7.2, this.regular, COLORS.grey, 32);
@@ -331,8 +358,8 @@ class QuoteLayout {
   }
 }
 
-/** Render the persisted revision and its financial snapshot, without recalculation. */
-export async function renderQuotePdf(quote: QuoteRecord): Promise<Uint8Array> {
+/** Render the persisted revision and its financial snapshot, using only supplied image bytes. */
+export async function renderQuotePdf(quote: QuoteRecord, images?: ReadonlyMap<string, Uint8Array>): Promise<Uint8Array> {
   const savedLines = new Map(quote.totals.lines.map((line) => [line.id, line]));
   if ((!quote.document.items.length && quote.document.status !== "draft") || quote.document.items.some((item) => !savedLines.has(item.id))) {
     throw new Error("O orçamento não tem um resumo financeiro válido para todos os artigos.");
@@ -347,6 +374,20 @@ export async function renderQuotePdf(quote: QuoteRecord): Promise<Uint8Array> {
     pdf.embedFont(assets.bold),
     pdf.embedPng(assets.logo),
   ]);
+  const thumbnails = new Map<string, PDFImage>();
+  const imageIds = new Set(quote.document.items.flatMap((item) => item.image ? [item.image.id] : []));
+  for (const id of imageIds) {
+    const bytes = images?.get(id);
+    if (!bytes?.byteLength) continue;
+    try {
+      // Copy a possible Buffer view so the JPEG parser receives exactly this
+      // asset, rather than a larger backing ArrayBuffer with a non-zero offset.
+      const image = await pdf.embedJpg(new Uint8Array(bytes));
+      if (Number.isFinite(image.width) && image.width > 0 && Number.isFinite(image.height) && image.height > 0) thumbnails.set(id, image);
+    } catch {
+      // Missing or damaged optional media must not prevent a historical export.
+    }
+  }
   pdf.setTitle(`Orçamento ${clean(quote.number)} · Revisão ${quote.revision}`);
   pdf.setAuthor("360 Merchandising | CriativAlcance, Unip. Lda.");
   pdf.setSubject(clean(quote.document.title));
@@ -356,8 +397,7 @@ export async function renderQuotePdf(quote: QuoteRecord): Promise<Uint8Array> {
   const layout = new QuoteLayout(pdf, quote, regular, bold, logo);
   layout.intro();
   if (quote.document.items.length) {
-    layout.tableHeader();
-    quote.document.items.forEach((item, index) => layout.item(item, savedLines.get(item.id)!, index));
+    quote.document.items.forEach((item, index) => layout.item(item, savedLines.get(item.id)!, index, item.image ? thumbnails.get(item.image.id) : undefined));
   } else {
     layout.paragraph("Rascunho - sem artigos.", { size: 9, color: COLORS.grey });
   }

@@ -26,6 +26,12 @@ const date = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Introduza uma data válida
   }, "Introduza uma data válida entre 2000 e 2100.");
 const nullableId = z.string().uuid("Identificador inválido.").nullable();
 
+export const quoteImageSchema = z.object({
+  id: z.string().uuid("Identificador de imagem inválido."),
+  alt: text(240),
+  kind: z.enum(["product", "mockup"]),
+});
+
 export const quoteInputSchema = z.object({
   title: text(160).min(1, "Indique o título do orçamento."),
   reference: text(120),
@@ -48,6 +54,7 @@ export const quoteInputSchema = z.object({
     productId: nullableId, variantId: nullableId,
     reference: text(100), name: text(240).min(1, "Indique a designação de cada artigo."),
     description: text(3000), personalization: text(2000),
+    image: quoteImageSchema.nullable().optional(),
     quantity: decimal(1_000_000, 3, "Quantidade").refine((value) => value > 0, "A quantidade tem de ser superior a zero."),
     unit: text(20).min(1, "Indique a unidade."),
     unitPrice: decimal(1_000_000, 6, "Preço unitário"),
@@ -192,7 +199,7 @@ export function formatQuoteMoney(valueCents: number): string {
 export function createEmptyQuoteItem(): QuoteItem {
   return {
     id: globalThis.crypto.randomUUID(), productId: null, variantId: null, reference: "", name: "",
-    description: "", personalization: "", quantity: 1, unit: "un.", unitPrice: 0,
+    description: "", personalization: "", image: null, quantity: 1, unit: "un.", unitPrice: 0,
     priceIncludesVat: false, vatRate: 23, vatExemptionReason: "", discountPercent: 0,
   };
 }

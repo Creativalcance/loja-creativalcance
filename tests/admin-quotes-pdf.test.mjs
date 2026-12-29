@@ -30,6 +30,13 @@ const { renderQuotePdf } = load('src/lib/admin-quotes/pdf.ts', {
   '@pdf-lib/fontkit': fontkit, 'pdf-lib': pdfLib, './types': types,
 });
 
+// Small, self-contained JPEG fixtures: two coloured panels in opposite aspect
+// ratios make cropping/stretching visible in the optional rendered fixtures.
+const landscapeJpeg = Buffer.from('/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAYEBQYFBAYGBQYHBwYIChAKCgkJChQODwwQFxQYGBcUFhYaHSUfGhsjHBYWICwgIyYnKSopGR8tMC0oMCUoKSj/2wBDAQcHBwoIChMKChMoGhYaKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCj/wAARCAAYADADASIAAhEBAxEB/8QAFgABAQEAAAAAAAAAAAAAAAAAAAgE/8QAFBABAAAAAAAAAAAAAAAAAAAAAP/EABUBAQEAAAAAAAAAAAAAAAAAAAYH/8QAGBEBAAMBAAAAAAAAAAAAAAAAAAZDgsL/2gAMAwEAAhEDEQA/ANoCTLAJ6UKnoyiN2egqYU65ADILUKAja0iegMojdnoKmFOuQAyC3//Z', 'base64');
+const portraitJpeg = Buffer.from('/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAYEBQYFBAYGBQYHBwYIChAKCgkJChQODwwQFxQYGBcUFhYaHSUfGhsjHBYWICwgIyYnKSopGR8tMC0oMCUoKSj/2wBDAQcHBwoIChMKChMoGhYaKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCj/wAARCAAwABgDASIAAhEBAxEB/8QAFwABAQEBAAAAAAAAAAAAAAAABwAIBP/EABgQAQADAQAAAAAAAAAAAAAAAAAHRYPC/8QAFAEBAAAAAAAAAAAAAAAAAAAAB//EABoRAAEFAQAAAAAAAAAAAAAAAAABAwY1gbL/2gAMAwEAAhEDEQA/AO0ey3Va8EIey3Va8D+P2De8qI0irnM6QPEkSwwNCj2W6rXghD2W6rXgaR+wb3lRPkVc5nSB4kiWGBoUey3Va8EIey3Va8DSP2De8qJ8irnM6QPEkSwwP//Z', 'base64');
+const landscapeId = '10000000-0000-4000-8000-000000000001';
+const portraitId = '10000000-0000-4000-8000-000000000002';
+
 function item(index, overrides = {}) {
   return {
     id: `00000000-0000-4000-8000-${String(index).padStart(12, '0')}`,
@@ -69,6 +76,49 @@ function quote(overrides = {}) {
 function decodeStream(document, value) {
   const object = document.context.lookup(value);
   return Buffer.from(pdfLib.decodePDFRawStream(object).decode()).toString('utf8');
+}
+
+/** Inspect actual image placements in the exported PDF, including the graphics
+ * transforms. This verifies visible size, aspect ratio and page boundaries. */
+function jpegPlacements(document, page) {
+  const objects = page.node.Resources().lookup(pdfLib.PDFName.of('XObject'), pdfLib.PDFDict);
+  const contents = page.node.Contents();
+  const streams = contents instanceof pdfLib.PDFArray ? contents.asArray() : [contents];
+  const multiply = (a, b) => [
+    a[0] * b[0] + a[2] * b[1], a[1] * b[0] + a[3] * b[1],
+    a[0] * b[2] + a[2] * b[3], a[1] * b[2] + a[3] * b[3],
+    a[0] * b[4] + a[2] * b[5] + a[4], a[1] * b[4] + a[3] * b[5] + a[5],
+  ];
+  let matrix = [1, 0, 0, 1, 0, 0];
+  const stack = [];
+  const result = [];
+  for (const stream of streams) {
+    for (const command of decodeStream(document, stream).split('\n').map(line => line.trim())) {
+      if (command === 'q') { stack.push([...matrix]); continue; }
+      if (command === 'Q') { matrix = stack.pop(); continue; }
+      if (command.endsWith(' cm')) {
+        matrix = multiply(matrix, command.split(/\s+/).slice(0, 6).map(Number));
+        continue;
+      }
+      const draw = /^\/(\S+) Do$/.exec(command);
+      if (!draw) continue;
+      const reference = objects.get(pdfLib.PDFName.of(draw[1]));
+      const image = document.context.lookup(reference);
+      if (!(image instanceof pdfLib.PDFRawStream) || image.dict.get(pdfLib.PDFName.of('Filter'))?.toString() !== '/DCTDecode') continue;
+      const corners = [[0, 0], [1, 0], [0, 1], [1, 1]].map(([x, y]) => [
+        matrix[0] * x + matrix[2] * y + matrix[4], matrix[1] * x + matrix[3] * y + matrix[5],
+      ]);
+      const xs = corners.map(point => point[0]), ys = corners.map(point => point[1]);
+      result.push({
+        reference: reference.toString(), bytes: image.getContents(),
+        pixelWidth: image.dict.lookup(pdfLib.PDFName.of('Width'), pdfLib.PDFNumber).asNumber(),
+        pixelHeight: image.dict.lookup(pdfLib.PDFName.of('Height'), pdfLib.PDFNumber).asNumber(),
+        x: Math.min(...xs), y: Math.min(...ys),
+        width: Math.max(...xs) - Math.min(...xs), height: Math.max(...ys) - Math.min(...ys),
+      });
+    }
+  }
+  return result;
 }
 
 /** Read the generated font Unicode maps, rather than looking for plain text in
@@ -132,6 +182,86 @@ test('one-page quote includes customer details, both price bases, snapshot total
   assert.ok(text.replace(/\s+/g, ' ').includes(types.QUOTE_OWNERSHIP_NOTE));
   assert.doesNotMatch(text, /CONFIDENCIAL|margem interna|999,876543/);
   assert.equal(document.getAuthor(), '360 Merchandising | CriativAlcance, Unip. Lda.');
+});
+
+test('product thumbnails preserve the supplied JPEGs and proportions, with a caption only for mockups', async () => {
+  const record = quote({
+    items: [
+      item(1, { name: 'Caneta azul', description: 'Corpo azul e escrita azul.', personalization: 'Marca no corpo.', image: { id: landscapeId, alt: 'Caneta azul', kind: 'product' } }),
+      item(2, { name: 'Espelho branco', description: 'Tampa exterior branca.', personalization: '', image: { id: portraitId, alt: 'Simulação na tampa', kind: 'mockup' } }),
+    ],
+    paymentTerms: '', deliveryTerms: '',
+  });
+  // A Buffer slice can share unrelated bytes before/after the actual JPEG.
+  const padded = Buffer.concat([Buffer.from('prefix'), landscapeJpeg, Buffer.from('suffix')]);
+  const bytes = new Map([
+    [landscapeId, padded.subarray(6, 6 + landscapeJpeg.length)],
+    [portraitId, portraitJpeg],
+    ['unreferenced-image', landscapeJpeg],
+  ]);
+  const { document, texts } = await inspect(await renderQuotePdf(record, bytes), 'quote-with-thumbnails.pdf');
+  assert.equal(document.getPageCount(), 1);
+  const pictures = document.getPages().flatMap(page => jpegPlacements(document, page));
+  assert.equal(pictures.length, 2);
+  assert.deepEqual(pictures.map(picture => [picture.pixelWidth, picture.pixelHeight]), [[48, 24], [24, 48]]);
+  for (const [index, picture] of pictures.entries()) {
+    assert.deepEqual(Buffer.from(picture.bytes), index ? portraitJpeg : landscapeJpeg);
+    assert.ok(Math.abs(picture.width / picture.height - picture.pixelWidth / picture.pixelHeight) < 1e-8);
+    assert.ok(Math.max(picture.width, picture.height) >= 56.69 && Math.max(picture.width, picture.height) <= 70.87, 'Thumbnail should be 20–25 mm');
+    assert.ok(picture.x >= 36 && picture.x + picture.width <= 251, 'Thumbnail must stay in the article column');
+  }
+  const text = texts.join('\n');
+  assert.equal(text.match(/Simulação de personalização/g)?.length, 1);
+  for (const expected of ['Caneta azul', 'Espelho branco', 'Corpo azul e escrita azul.', 'Personalização: Marca no corpo.', 'Tampa exterior branca.']) assert.ok(text.includes(expected));
+  assert.ok(text.includes(model.formatQuoteMoney(record.totals.grossCents).replace(/\u00a0|\u202f/g, ' ')));
+  assert.doesNotMatch(text, /CONFIDENCIAL|margem interna/);
+});
+
+test('unavailable or invalid thumbnails retain the text-only export, including old revisions without image fields', async () => {
+  const legacy = quote();
+  const withImages = quote({ items: [
+    item(1, { image: { id: landscapeId, alt: 'Imagem inválida', kind: 'product' } }),
+    item(2, { quantity: 10, unitPrice: 29.962, image: { id: portraitId, alt: 'Imagem indisponível', kind: 'mockup' } }),
+  ] });
+  const baseline = await inspect(await renderQuotePdf(legacy), 'quote-legacy-without-images.pdf');
+  for (const bytes of [undefined, new Map([[landscapeId, Buffer.from('not a jpeg')], ['unreferenced-image', landscapeJpeg]])]) {
+    const { document, texts } = await inspect(await renderQuotePdf(withImages, bytes), 'quote-unavailable-images.pdf');
+    assert.equal(document.getPageCount(), baseline.document.getPageCount());
+    assert.deepEqual(texts, baseline.texts);
+    assert.equal(document.getPages().flatMap(page => jpegPlacements(document, page)).length, 0);
+    assert.doesNotMatch(texts.join('\n'), /Simulação de personalização/);
+  }
+});
+
+test('thumbnails paginate with their article, reuse shared bytes and leave long descriptions and footer readable', async () => {
+  const items = Array.from({ length: 9 }, (_, index) => item(index + 1, {
+    name: `Artigo com fotografia ${index + 1}`,
+    reference: index === 0 ? 'REFERENCIASEMESPACOS'.repeat(5) : `FOTO-${index + 1}`,
+    description: index === 0 ? 'Descrição extensa: ' + 'abcdefghij'.repeat(250) + ' FIM-DESCRICAO-COM-FOTO' : 'Composição, dimensões e acabamento confirmados.',
+    personalization: index === 0 ? 'Aplicação do logótipo a uma cor. '.repeat(45) + 'FIM-PERSONALIZACAO-COM-FOTO' : 'Logótipo no artigo.',
+    image: { id: index === 0 ? portraitId : landscapeId, alt: `Fotografia ${index + 1}`, kind: index === 0 ? 'mockup' : 'product' },
+  }));
+  const record = quote({ items });
+  const { document, texts } = await inspect(await renderQuotePdf(record, new Map([[landscapeId, landscapeJpeg], [portraitId, portraitJpeg]])), 'quote-thumbnails-many-pages.pdf');
+  assert.ok(document.getPageCount() >= 3 && document.getPageCount() <= 8);
+  const pictures = document.getPages().flatMap(page => jpegPlacements(document, page));
+  assert.equal(pictures.length, items.length, 'Each item has one photo, even when its description continues');
+  assert.equal(new Set(pictures.map(picture => picture.reference)).size, 2, 'Shared images must not bloat the PDF');
+  for (const picture of pictures) {
+    assert.ok(picture.y >= 841.89 - 756 - 0.01, 'Photo overlaps the footer');
+    assert.ok(picture.y + picture.height <= 841.89 - 104 + 0.01, 'Photo overlaps the page header');
+    assert.ok(picture.x >= 36 && picture.x + picture.width <= 251);
+  }
+  const text = texts.join('\n').replace(/\s+/g, ' ');
+  for (let index = 1; index <= items.length; index++) assert.ok(text.includes(`Artigo com fotografia ${index}`));
+  for (const expected of ['FIM-DESCRICAO-COM-FOTO', 'FIM-PERSONALIZACAO-COM-FOTO', 'TOTAL C/IVA', 'Pagamento por transferência bancária.']) assert.ok(text.includes(expected));
+  assert.equal(text.match(/Simulação de personalização/g)?.length, 1);
+  for (let index = 0; index < texts.length; index++) {
+    const page = texts[index];
+    if (page.includes('ARTIGO / PERSONALIZAÇÃO')) assert.match(page.replace(/\s+/g, ' '), /Artigo com fotografia|Artigo \(continuação\)/, 'A table header should not be stranded on its own');
+    assert.ok(page.includes(`${index + 1} / ${texts.length}`));
+    assert.ok(page.replace(/\s+/g, ' ').includes(types.QUOTE_OWNERSHIP_NOTE));
+  }
 });
 
 test('multipage quote wraps oversized references and descriptions, repeats headers and retains every item and note', async () => {
@@ -208,13 +338,24 @@ test('a PDF cannot silently omit an item missing from the saved totals snapshot'
 function routeHarness({ denied = false, missing = false } = {}) {
   const calls = [];
   const record = quote();
+  record.document.items[0].image = { id: landscapeId, alt: 'Imagem guardada', kind: 'product' };
+  const images = new Map([[landscapeId, landscapeJpeg]]);
   const route = load('src/app/api/admin/orcamentos/[id]/pdf/route.ts', {
     '@/lib/admin-quotes/data': { getQuote: async (id, revision) => {
       calls.push({ kind: 'guarded-read', id, revision });
       if (denied) throw new Error('FORBIDDEN');
       return missing ? null : { ...record, revision: revision ?? record.revision };
     } },
-    '@/lib/admin-quotes/pdf': { renderQuotePdf: async saved => { calls.push({ kind: 'render', revision: saved.revision }); return Buffer.from('%PDF-1.7 fixture'); } },
+    '@/lib/admin-quotes/images': { loadQuoteImages: async items => {
+      assert.equal(items, record.document.items);
+      calls.push({ kind: 'images' });
+      return images;
+    } },
+    '@/lib/admin-quotes/pdf': { renderQuotePdf: async (saved, suppliedImages) => {
+      assert.equal(suppliedImages, images);
+      calls.push({ kind: 'render', revision: saved.revision });
+      return Buffer.from('%PDF-1.7 fixture');
+    } },
   });
   return { ...route, calls, context: { params: Promise.resolve({ id: record.id }) } };
 }
@@ -225,7 +366,8 @@ test('PDF route uses the guarded revision, returns a private attachment and allo
     const response = await h.GET(new Request(`https://shop.example/api/admin/orcamentos/id/pdf?revision=2${preview ? '&preview=1' : ''}`), h.context);
     assert.equal(response.status, 200);
     assert.equal(h.calls[0].kind, 'guarded-read'); assert.equal(h.calls[0].revision, 2);
-    assert.equal(h.calls[1].kind, 'render'); assert.equal(h.calls[1].revision, 2);
+    assert.equal(h.calls[1].kind, 'images');
+    assert.equal(h.calls[2].kind, 'render'); assert.equal(h.calls[2].revision, 2);
     assert.equal(response.headers.get('Content-Type'), 'application/pdf');
     assert.match(response.headers.get('Cache-Control'), /private.*no-store/);
     assert.equal(response.headers.get('X-Content-Type-Options'), 'nosniff');

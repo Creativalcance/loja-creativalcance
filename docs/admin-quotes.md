@@ -15,6 +15,14 @@ Os estados são **Rascunho**, **Enviado**, **Aceite**, **Recusado** e **Cancelad
 
 A duplicação cria um novo documento e um novo número. Arquivar retira o documento da lista corrente, mantendo o acesso ao histórico e aos PDFs. O arquivo pode ser revertido.
 
+## Fotografias dos artigos
+
+Ao adicionar um artigo do catálogo, o editor tenta guardar uma miniatura da variante escolhida. As fotografias de outra cor e os exemplos de personalização do fornecedor não são usados automaticamente. Se não existir fotografia da cor escolhida, pode selecionar uma fotografia geral ou carregar outra imagem.
+
+Cada linha permite escolher, substituir ou remover a miniatura. Também pode carregar uma fotografia para um artigo manual. São aceites ficheiros JPG, PNG e WebP estáticos até 4 MB e 25 megapíxeis. A opção «Simulação de personalização» identifica um mockup no editor e no PDF; não aplica logótipos automaticamente.
+
+A imagem mantém a proporção original no PDF. As miniaturas são cópias imutáveis: substituir uma fotografia só afeta a nova versão do orçamento, e remover a imagem de uma linha não apaga a imagem usada no histórico. Um artigo sem fotografia continua a poder ser guardado e exportado.
+
 ## Valores e versões
 
 Todos os valores são em euros. Os preços unitários admitem seis casas decimais, as quantidades três e as percentagens duas. Os totais são guardados em cêntimos, com arredondamento comercial por linha. Quando o preço é introduzido com IVA, o cálculo extrai o imposto desse valor e preserva o total bruto da linha. O desconto global distribui-se pelos valores líquidos dos artigos e não incide sobre os portes. Os cêntimos de arredondamento desse desconto são distribuídos de forma determinística.
@@ -31,6 +39,8 @@ Cada gravação cria uma revisão com os dados comerciais e os totais dessa altu
 - O servidor valida os campos e recalcula os totais. Os totais ou a identidade do administrador enviados pelo browser não são aceites como autoridade.
 - A consulta de artigos apresenta as referências comerciais da 360. Os custos internos do fornecedor não são usados como preços de venda.
 - O PDF é gerado no servidor com os tipos de letra e o logótipo incluídos na publicação. A resposta é privada e não pode ser colocada em cache pública.
+- `admin_quote_images` guarda apenas JPEGs normalizados, até 500 px e 32 KiB por imagem, com deduplicação por conteúdo. Os originais não são conservados. A tabela é privada, com RLS, acesso apenas do servidor e bloqueio de alterações e eliminações. As imagens ficam fora do JSON de cada versão; a linha guarda o UUID, o texto alternativo e a indicação de simulação.
+- Os endpoints de imagem validam o administrador antes de ler dados ou processar ficheiros. O upload valida a origem e os bytes efetivos do pedido. A seleção de catálogo aceita apenas fotografias do artigo/variante em fontes HTTPS permitidas, sem seguir redirecionamentos.
 
 O documento é um orçamento comercial e não constitui fatura. A nota obrigatória é: «A 360 Merchandising é uma loja propriedade da CriativAlcance, Unip. Lda. As faturas são emitidas pela CriativAlcance, Unip. Lda.»
 

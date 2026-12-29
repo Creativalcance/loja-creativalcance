@@ -1,5 +1,6 @@
 import { getQuote } from "@/lib/admin-quotes/data";
 import { renderQuotePdf } from "@/lib/admin-quotes/pdf";
+import { loadQuoteImages } from "@/lib/admin-quotes/images";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -22,7 +23,8 @@ export async function GET(request: Request, context: { params: Promise<{ id: str
   // document or an immutable historical revision.
   const quote = await getQuote(id, revisionText === null ? undefined : Number(revisionText));
   if (!quote) return Response.json({ error: "Orçamento não encontrado." }, { status: 404, headers: PRIVATE_HEADERS });
-  const bytes = await renderQuotePdf(quote);
+  const images = await loadQuoteImages(quote.document.items);
+  const bytes = await renderQuotePdf(quote, images);
   const safeNumber = quote.number.normalize("NFKD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-zA-Z0-9_-]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 100) || "360";
   const filename = `Orcamento-${safeNumber}-R${quote.revision}.pdf`;
   const disposition = url.searchParams.get("preview") === "1" ? "inline" : "attachment";

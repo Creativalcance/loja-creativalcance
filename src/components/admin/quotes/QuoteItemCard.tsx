@@ -1,21 +1,24 @@
 "use client";
 
-import { useState } from "react";
+import { useCallback, useState } from "react";
 import { ArrowDown, ArrowUp, ChevronDown, Copy, Trash2 } from "lucide-react";
 import { formatQuoteMoney, getQuoteUnitPrices } from "@/lib/admin-quotes/model";
 import type { QuoteItem, QuoteLineTotals } from "@/lib/admin-quotes/types";
 import QuoteDecimalInput from "./QuoteDecimalInput";
-import { formatQuoteQuantity, QuoteField, quoteFieldClass, quoteFieldProps } from "./QuoteUi";
+import QuoteImagePicker, { QuoteImagePreview } from "./QuoteImagePicker";
+import { formatQuoteQuantity, QuoteField, quoteFieldClass, quoteFieldId, quoteFieldProps } from "./QuoteUi";
 
 type Props = {
   item: QuoteItem; index: number; count: number; totals?: QuoteLineTotals;
   errors: Record<string, string>; disabled: boolean; initiallyOpen: boolean;
+  imageWarning?: string; onImageBusyChange: (itemId: string, busy: boolean) => void;
   onChange: (patch: Partial<QuoteItem>) => void;
   onMove: (direction: -1 | 1) => void; onDuplicate: () => void; onDelete: () => void;
 };
 
-export default function QuoteItemCard({ item, index, count, totals, errors, disabled, initiallyOpen, onChange, onMove, onDuplicate, onDelete }: Props) {
+export default function QuoteItemCard({ item, index, count, totals, errors, disabled, initiallyOpen, imageWarning, onImageBusyChange, onChange, onMove, onDuplicate, onDelete }: Props) {
   const [open, setOpen] = useState(initiallyOpen);
+  const imageBusyChange = useCallback((busy: boolean) => onImageBusyChange(item.id, busy), [item.id, onImageBusyChange]);
   const path = (key: string) => `items.${index}.${key}`;
   const error = (key: string) => errors[path(key)];
   const props = (key: string) => quoteFieldProps(path(key), error(key));
@@ -28,15 +31,16 @@ export default function QuoteItemCard({ item, index, count, totals, errors, disa
   return <details open={open} onToggle={(event) => setOpen(event.currentTarget.open)} className={`group overflow-hidden rounded-xl border ${hasError ? "border-red-300" : "border-neutral-200"} bg-white`}>
     <summary className="flex cursor-pointer list-none flex-wrap items-center gap-3 bg-neutral-50/80 px-4 py-4 marker:hidden [&::-webkit-details-marker]:hidden">
       <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-neutral-200 bg-white text-xs font-semibold text-neutral-500">{index + 1}</span>
+      {item.image ? <QuoteImagePreview key={item.image.id} compact src={`/api/admin/orcamentos/imagens/${item.image.id}`} alt={item.image.alt || item.name || "Imagem do artigo"} /> : null}
       <span className="min-w-0 flex-1">
         <span className="block break-words text-sm font-semibold text-neutral-900">{item.name || "Artigo sem designação"}</span>
         <span className="mt-1 block text-xs text-neutral-500">{item.reference ? `${item.reference} · ` : ""}{formatQuoteQuantity(item.quantity)} {item.unit || "un."}{item.productId ? " · Catálogo" : " · Manual"}</span>
       </span>
-      <span className="ml-auto text-right tabular-nums">
+      <span className="order-5 ml-auto basis-full text-right tabular-nums sm:order-none sm:basis-auto">
         <span className="block text-sm font-semibold text-neutral-950">{totals ? formatQuoteMoney(totals.netCents) : "—"}<span className="ml-1 text-[11px] font-normal text-neutral-500">s/ IVA</span></span>
         <span className="mt-0.5 block text-xs text-neutral-500">{totals ? `${formatQuoteMoney(totals.grossCents)} c/ IVA` : "Verificar valores"}</span>
       </span>
-      <ChevronDown className="h-4 w-4 shrink-0 text-neutral-400 transition group-open:rotate-180" aria-hidden="true" />
+      <ChevronDown className="order-4 h-4 w-4 shrink-0 text-neutral-400 transition group-open:rotate-180 sm:order-none" aria-hidden="true" />
     </summary>
     <div className="space-y-4 border-t border-neutral-200 p-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -52,6 +56,7 @@ export default function QuoteItemCard({ item, index, count, totals, errors, disa
         <QuoteField label="Referência" path={path("reference")} error={error("reference")}><input {...props("reference")} value={item.reference} onChange={(event) => onChange({ reference: event.target.value })} maxLength={100} className={quoteFieldClass} /></QuoteField>
         <QuoteField label="Designação" path={path("name")} error={error("name")} required><input {...props("name")} value={item.name} onChange={(event) => onChange({ name: event.target.value })} maxLength={240} placeholder="Nome do produto ou serviço" className={quoteFieldClass} /></QuoteField>
       </div>
+      <QuoteImagePicker key={`${item.id}:${item.productId ?? "manual"}:${item.variantId ?? ""}`} id={quoteFieldId(path("image"))} name={item.name} productId={item.productId} variantId={item.variantId} image={item.image} disabled={disabled} warning={imageWarning} error={error("image") || error("image.id") || error("image.alt") || error("image.kind")} onChange={(image) => onChange({ image })} onBusyChange={imageBusyChange} />
       <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
         <QuoteField label="Quantidade" path={path("quantity")} error={error("quantity")} required><QuoteDecimalInput {...props("quantity")} value={item.quantity} onChange={(quantity) => onChange({ quantity })} decimals={3} /></QuoteField>
         <QuoteField label="Unidade" path={path("unit")} error={error("unit")} required><input {...props("unit")} value={item.unit} onChange={(event) => onChange({ unit: event.target.value })} maxLength={20} list="quote-units" className={quoteFieldClass} /></QuoteField>

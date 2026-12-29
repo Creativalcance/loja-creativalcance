@@ -7,6 +7,7 @@ import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { getEffectiveMinimumOrderQuantity } from "@/lib/commerce/minimum-order-quantity";
 import { calculateQuote, createEmptyQuote, quoteInputSchema } from "./model";
 import { getQuote } from "./data";
+import { validateQuoteImages } from "./images";
 import type {
   QuoteActionResult, QuoteCatalogProduct, QuoteCustomerOption, QuoteInput, QuoteRecord,
 } from "./types";
@@ -27,6 +28,7 @@ function mutationError(error: { code?: string; message?: string }): string {
   if (error.message === "QUOTE_PRODUCT_INVALID") return "Um artigo ou uma variante já não pertence ao catálogo indicado. Reveja os artigos do orçamento.";
   if (error.message === "QUOTE_CUSTOMER_INVALID") return "O cliente associado já não está disponível. Selecione outro cliente ou utilize os dados preenchidos sem associação.";
   if (error.message === "QUOTE_REQUEST_INVALID") return "O pedido de origem já não está disponível.";
+  if (error.message === "QUOTE_IMAGE_INVALID") return "Uma miniatura já não está disponível. Escolha outra fotografia ou remova a imagem do artigo.";
   if (error.code === "42501") return "Não foi possível confirmar a autorização para esta alteração.";
   if (["22023", "22P02", "23514", "23503", "22003"].includes(error.code ?? "")) return "Os dados do orçamento não são válidos. Reveja os artigos, os valores e as datas.";
   return "Não foi possível guardar o orçamento. Tente novamente.";
@@ -40,6 +42,9 @@ async function mutate(
   document: QuoteInput | null,
   archived: boolean | null = null,
 ): Promise<QuoteActionResult<QuoteRecord>> {
+  if (document && !(await validateQuoteImages(document.items))) {
+    return failure("Uma miniatura já não está disponível. Escolha outra fotografia ou remova a imagem do artigo.");
+  }
   // Totals, actor, number and revision are never accepted from the browser.
   const result = await createSupabaseAdminClient().rpc("admin_quote_mutate", {
     p_actor: actor, p_action: action, p_id: id, p_expected_revision: expectedRevision,

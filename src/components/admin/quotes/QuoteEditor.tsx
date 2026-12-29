@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AlertCircle, Archive, ArchiveRestore, ArrowLeft, Check, Copy, Download, Eye, FileClock, FileText, Link2, Loader2, LockKeyhole, PackagePlus, Plus, Save, Undo2, UserRound } from "lucide-react";
 import { duplicateQuoteAction, saveQuoteAction, setQuoteArchiveAction } from "@/lib/admin-quotes/actions";
 import { calculateQuote, createEmptyQuoteItem, formatQuoteMoney, isQuoteExpired, quoteInputSchema } from "@/lib/admin-quotes/model";
@@ -46,10 +46,20 @@ export default function QuoteEditor({ initialDocument, initialRecord = null, his
   const newPreviewRoute = useRef<string | null>(null);
   const [lastDeleted, setLastDeleted] = useState<{ item: QuoteItem; index: number } | null>(null);
   const [newestItemId, setNewestItemId] = useState<string | null>(null);
+  const [imageWarnings, setImageWarnings] = useState<Record<string, string>>({});
+  const [pendingImageCount, setPendingImageCount] = useState(0);
+  const pendingImages = useRef(new Set<string>());
+  const onImageBusyChange = useCallback((itemId: string, loading: boolean) => {
+    if (pendingImages.current.has(itemId) === loading) return;
+    if (loading) pendingImages.current.add(itemId);
+    else pendingImages.current.delete(itemId);
+    setPendingImageCount(pendingImages.current.size);
+  }, []);
   const isDirty = JSON.stringify(quote) !== savedJson;
   const hasUnsavedChanges = isDirty || (!record && Boolean(quote.sourceRequestId));
   const archived = record?.archived ?? false;
   const disabled = Boolean(busy) || archived;
+  const operationDisabled = Boolean(busy) || pendingImageCount > 0;
   const expired = isQuoteExpired(quote);
   const zeroPriceItems = quote.items.filter((item) => item.unitPrice === 0);
   const currentRevisionChanged = Boolean(initialRecord && record && initialRecord.revision > record.revision);
@@ -59,7 +69,7 @@ export default function QuoteEditor({ initialDocument, initialRecord = null, his
   }, [quote]);
   const totals = calculation.totals;
 
-  useQuoteLeaveGuard(hasUnsavedChanges);
+  useQuoteLeaveGuard(hasUnsavedChanges || pendingImageCount > 0);
   useEffect(() => () => { if (previewUrlRef.current) URL.revokeObjectURL(previewUrlRef.current); }, []);
 
   function clearFieldErrors(paths: string[]) {
@@ -79,15 +89,17 @@ export default function QuoteEditor({ initialDocument, initialRecord = null, his
 
   function updateItem(id: string, patch: Partial<QuoteItem>) {
     setQuote((previous) => ({ ...previous, items: previous.items.map((item) => item.id === id ? { ...item, ...patch } : item) }));
+    if ("image" in patch) setImageWarnings((previous) => Object.fromEntries(Object.entries(previous).filter(([itemId]) => itemId !== id)));
     const index = quote.items.findIndex((item) => item.id === id);
     clearFieldErrors(["items", ...Object.keys(patch).map((field) => `items.${index}.${field}`)]);
   }
 
-  function addItem(item: QuoteItem) {
+  function addItem(item: QuoteItem, imageWarning?: string) {
     if (quote.items.length >= 100 || disabled) return;
     setQuote((previous) => ({ ...previous, items: [...previous.items, item] }));
     setNewestItemId(item.id);
     clearFieldErrors(["items"]);
+    if (imageWarning) setImageWarnings((previous) => ({ ...previous, [item.id]: imageWarning }));
     setCatalogOpen(false);
     window.setTimeout(() => {
       const element = document.getElementById(quoteFieldId(`items.${quote.items.length}.name`));
@@ -183,7 +195,7 @@ export default function QuoteEditor({ initialDocument, initialRecord = null, his
   }
 
   async function run(operation: Exclude<Operation, "history">) {
-    if (operationRef.current) return;
+    if (operationRef.current || pendingImages.current.size) return;
     operationRef.current = true; setBusy(operation); setSaveError(""); setNotice("");
     const wasNew = !record;
     let saved: QuoteRecord | null = null;
@@ -215,7 +227,7 @@ export default function QuoteEditor({ initialDocument, initialRecord = null, his
   }
 
   async function previewHistory(revision: number) {
-    if (operationRef.current || !record) return;
+    if (operationRef.current || pendingImages.current.size || !record) return;
     operationRef.current = true; setBusy("history"); setSaveError("");
     try { await getPdf(record, revision, true, true); }
     catch (error) { setSaveError(pdfOperationError(error, "Não foi possível abrir esta versão do PDF. Verifique a ligação e tente novamente.")); }
@@ -302,7 +314,7 @@ export default function QuoteEditor({ initialDocument, initialRecord = null, his
 
             <div id="quote-items-section" className="scroll-mt-24">
               <QuoteSection number="03" title="Artigos e serviços" description="Edite o preço sem IVA ou com IVA. O último campo editado determina a base do cálculo." actions={<span className="rounded-full bg-neutral-100 px-2.5 py-1 text-xs font-medium text-neutral-600">{quote.items.length}/100</span>}>
-                {quote.items.length ? <div className="space-y-3">{quote.items.map((item, index) => <QuoteItemCard key={item.id} item={item} index={index} count={quote.items.length} totals={totals?.lines[index]} errors={fieldErrors} disabled={disabled} initiallyOpen={item.id === newestItemId || (index === 0 && !initialRecord)} onChange={(patch) => updateItem(item.id, patch)} onMove={(direction) => moveItem(index, direction)} onDuplicate={() => duplicateItem(index)} onDelete={() => removeItem(index)} />)}</div> : <div className="rounded-xl border border-dashed border-neutral-300 bg-neutral-50 px-5 py-8 text-center"><PackagePlus className="mx-auto h-8 w-8 text-neutral-400" aria-hidden="true" /><p className="mt-3 text-sm font-medium text-neutral-700">Adicione o primeiro artigo</p><p className="mt-1 text-xs leading-6 text-neutral-500">Escolha um produto do catálogo ou introduza um produto ou serviço manualmente.</p></div>}
+                {quote.items.length ? <div className="space-y-3">{quote.items.map((item, index) => <QuoteItemCard key={item.id} item={item} index={index} count={quote.items.length} totals={totals?.lines[index]} errors={fieldErrors} disabled={disabled} initiallyOpen={item.id === newestItemId || (index === 0 && !initialRecord)} imageWarning={imageWarnings[item.id]} onImageBusyChange={onImageBusyChange} onChange={(patch) => updateItem(item.id, patch)} onMove={(direction) => moveItem(index, direction)} onDuplicate={() => duplicateItem(index)} onDelete={() => removeItem(index)} />)}</div> : <div className="rounded-xl border border-dashed border-neutral-300 bg-neutral-50 px-5 py-8 text-center"><PackagePlus className="mx-auto h-8 w-8 text-neutral-400" aria-hidden="true" /><p className="mt-3 text-sm font-medium text-neutral-700">Adicione o primeiro artigo</p><p className="mt-1 text-xs leading-6 text-neutral-500">Escolha um produto do catálogo ou introduza um produto ou serviço manualmente.</p></div>}
                 {errorFor("items") ? <p id={`${quoteFieldId("items")}-error`} className="mt-3 text-sm text-red-700">{errorFor("items")}</p> : null}
                 {lastDeleted ? <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-lg bg-neutral-100 px-3 py-2 text-xs text-neutral-600" role="status"><span>Artigo removido: {lastDeleted.item.name || "Sem designação"}</span><button type="button" onClick={undoRemove} disabled={disabled || quote.items.length >= 100} className="inline-flex min-h-8 items-center gap-1 font-semibold text-neutral-800"><Undo2 className="h-3.5 w-3.5" aria-hidden="true" />Anular remoção</button></div> : null}
                 <div className="mt-4 flex flex-wrap gap-2">
@@ -375,7 +387,7 @@ export default function QuoteEditor({ initialDocument, initialRecord = null, his
 
       {record ? <section className="mt-6 overflow-hidden rounded-2xl border border-neutral-200 bg-white shadow-sm" aria-labelledby="quote-history-title">
         <div className="flex items-start gap-3 border-b border-neutral-100 px-5 py-5 sm:px-6"><FileClock className="mt-0.5 h-5 w-5 text-orange-600" aria-hidden="true" /><div><h2 id="quote-history-title" className="text-lg font-semibold">Histórico de versões</h2><p className="mt-1 text-sm leading-6 text-neutral-500">Consulte o documento exatamente como ficou guardado em cada versão.</p>{hasUnsavedChanges ? <p className="mt-2 text-xs leading-5 text-amber-800">Os PDFs do histórico não incluem as alterações que estão por guardar nesta página.</p> : null}</div></div>
-        {history.length ? <div className="overflow-x-auto"><table className="w-full min-w-[640px] text-left text-sm"><thead className="bg-neutral-50 text-xs text-neutral-500"><tr><th className="px-5 py-3 font-medium">Versão</th><th className="px-5 py-3 font-medium">Alteração</th><th className="px-5 py-3 font-medium">Data / utilizador</th><th className="px-5 py-3 text-right font-medium">Total c/ IVA</th><th className="px-5 py-3 text-right font-medium">Documento</th></tr></thead><tbody>{history.map((entry) => <tr key={entry.revision} className="border-t border-neutral-100"><td className="px-5 py-4 font-semibold">v.{entry.revision}{entry.revision === record.revision ? <span className="ml-2 text-[10px] font-medium uppercase text-orange-700">Atual</span> : null}</td><td className="px-5 py-4"><p className="text-sm">{historyLabels[entry.event] || "Alteração guardada"}</p><p className="mt-1 text-xs text-neutral-500">{QUOTE_STATUS_LABELS[entry.status]}</p></td><td className="px-5 py-4"><time dateTime={entry.createdAt} className="text-sm">{formatQuoteDateTime(entry.createdAt)}</time><p className="mt-1 text-xs text-neutral-500">{entry.actorName || "Administração"}</p></td><td className="px-5 py-4 text-right tabular-nums">{formatQuoteMoney(entry.grossCents)}</td><td className="px-5 py-4 text-right"><button type="button" disabled={Boolean(busy)} onClick={() => void previewHistory(entry.revision)} className="inline-flex min-h-10 items-center gap-1.5 rounded-lg px-2 text-xs font-semibold text-orange-700 transition hover:bg-orange-50 disabled:opacity-50"><Eye className="h-4 w-4" aria-hidden="true" />PDF v.{entry.revision}</button></td></tr>)}</tbody></table></div> : <p className="px-6 py-6 text-sm text-neutral-500">O histórico estará disponível ao abrir este orçamento na sua página.</p>}
+        {history.length ? <div className="overflow-x-auto"><table className="w-full min-w-[640px] text-left text-sm"><thead className="bg-neutral-50 text-xs text-neutral-500"><tr><th className="px-5 py-3 font-medium">Versão</th><th className="px-5 py-3 font-medium">Alteração</th><th className="px-5 py-3 font-medium">Data / utilizador</th><th className="px-5 py-3 text-right font-medium">Total c/ IVA</th><th className="px-5 py-3 text-right font-medium">Documento</th></tr></thead><tbody>{history.map((entry) => <tr key={entry.revision} className="border-t border-neutral-100"><td className="px-5 py-4 font-semibold">v.{entry.revision}{entry.revision === record.revision ? <span className="ml-2 text-[10px] font-medium uppercase text-orange-700">Atual</span> : null}</td><td className="px-5 py-4"><p className="text-sm">{historyLabels[entry.event] || "Alteração guardada"}</p><p className="mt-1 text-xs text-neutral-500">{QUOTE_STATUS_LABELS[entry.status]}</p></td><td className="px-5 py-4"><time dateTime={entry.createdAt} className="text-sm">{formatQuoteDateTime(entry.createdAt)}</time><p className="mt-1 text-xs text-neutral-500">{entry.actorName || "Administração"}</p></td><td className="px-5 py-4 text-right tabular-nums">{formatQuoteMoney(entry.grossCents)}</td><td className="px-5 py-4 text-right"><button type="button" disabled={operationDisabled} onClick={() => void previewHistory(entry.revision)} className="inline-flex min-h-10 items-center gap-1.5 rounded-lg px-2 text-xs font-semibold text-orange-700 transition hover:bg-orange-50 disabled:opacity-50"><Eye className="h-4 w-4" aria-hidden="true" />PDF v.{entry.revision}</button></td></tr>)}</tbody></table></div> : <p className="px-6 py-6 text-sm text-neutral-500">O histórico estará disponível ao abrir este orçamento na sua página.</p>}
       </section> : null}
 
       <section aria-label="Ações do orçamento" className="mt-6 rounded-2xl border border-neutral-200 bg-white p-5 shadow-sm sm:p-6">
@@ -387,20 +399,20 @@ export default function QuoteEditor({ initialDocument, initialRecord = null, his
 
         <div className="flex flex-wrap items-center justify-between gap-4">
           <p className={`flex items-center gap-2 text-xs ${isDirty || !record ? "text-amber-800" : "text-neutral-500"}`} role="status" aria-live="polite">
-            {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" /> : isDirty || !record ? <span className="h-2 w-2 rounded-full bg-amber-500" /> : <Check className="h-3.5 w-3.5 text-emerald-600" aria-hidden="true" />}
-            {busy ? "Operação em curso…" : isDirty ? "Alterações por guardar" : !record ? "Ainda não guardado" : `Guardado em ${formatQuoteDateTime(record.updatedAt)}`}
+            {busy || pendingImageCount > 0 ? <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" /> : isDirty || !record ? <span className="h-2 w-2 rounded-full bg-amber-500" /> : <Check className="h-3.5 w-3.5 text-emerald-600" aria-hidden="true" />}
+            {busy ? "Operação em curso…" : pendingImageCount > 0 ? "A carregar miniaturas. Aguarde antes de guardar ou exportar." : isDirty ? "Alterações por guardar" : !record ? "Ainda não guardado" : `Guardado em ${formatQuoteDateTime(record.updatedAt)}`}
           </p>
           <div className="flex w-full flex-wrap gap-2 sm:w-auto">
-            {!archived ? <button type="submit" form="quote-editor-form" disabled={Boolean(busy) || (Boolean(record) && !isDirty)} className={quoteButtonClass}><Save className="h-4 w-4" aria-hidden="true" />{saveLabel}</button> : null}
-            <button type="button" disabled={Boolean(busy)} onClick={() => void run("preview")} className={quoteButtonClass}><Eye className="h-4 w-4" aria-hidden="true" /><span className="hidden sm:inline">{previewLabel}</span><span className="sm:hidden">{isDirty || !record ? "Guardar e ver PDF" : "Ver PDF"}</span></button>
-            <button type="button" disabled={Boolean(busy)} onClick={() => void run("download")} className={`${quotePrimaryButtonClass} flex-1 sm:flex-none`}>{busy === "download" ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : <Download className="h-4 w-4" aria-hidden="true" />}{pdfLabel}</button>
+            {!archived ? <button type="submit" form="quote-editor-form" disabled={operationDisabled || (Boolean(record) && !isDirty)} className={quoteButtonClass}><Save className="h-4 w-4" aria-hidden="true" />{saveLabel}</button> : null}
+            <button type="button" disabled={operationDisabled} onClick={() => void run("preview")} className={quoteButtonClass}><Eye className="h-4 w-4" aria-hidden="true" /><span className="hidden sm:inline">{previewLabel}</span><span className="sm:hidden">{isDirty || !record ? "Guardar e ver PDF" : "Ver PDF"}</span></button>
+            <button type="button" disabled={operationDisabled} onClick={() => void run("download")} className={`${quotePrimaryButtonClass} flex-1 sm:flex-none`}>{busy === "download" ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : <Download className="h-4 w-4" aria-hidden="true" />}{pdfLabel}</button>
           </div>
         </div>
 
         {record ? <div className="mt-5 border-t border-neutral-100 pt-5">
           <div className="flex flex-wrap gap-2">
-            <button type="button" onClick={() => void run("duplicate")} disabled={Boolean(busy)} className={quoteButtonClass}><Copy className="h-4 w-4" aria-hidden="true" />{isDirty ? "Guardar e duplicar" : "Duplicar orçamento"}</button>
-            <button type="button" onClick={() => void run("archive")} disabled={Boolean(busy)} className={quoteButtonClass}>{archived ? <ArchiveRestore className="h-4 w-4" aria-hidden="true" /> : <Archive className="h-4 w-4" aria-hidden="true" />}{archived ? "Reativar orçamento" : isDirty ? "Guardar e arquivar" : "Arquivar orçamento"}</button>
+            <button type="button" onClick={() => void run("duplicate")} disabled={operationDisabled} className={quoteButtonClass}><Copy className="h-4 w-4" aria-hidden="true" />{isDirty ? "Guardar e duplicar" : "Duplicar orçamento"}</button>
+            <button type="button" onClick={() => void run("archive")} disabled={operationDisabled} className={quoteButtonClass}>{archived ? <ArchiveRestore className="h-4 w-4" aria-hidden="true" /> : <Archive className="h-4 w-4" aria-hidden="true" />}{archived ? "Reativar orçamento" : isDirty ? "Guardar e arquivar" : "Arquivar orçamento"}</button>
           </div>
           <p className="mt-3 text-xs leading-5 text-neutral-500">A duplicação cria um novo rascunho. O arquivo mantém o documento e o histórico.</p>
         </div> : null}
