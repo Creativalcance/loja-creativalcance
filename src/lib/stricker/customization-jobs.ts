@@ -59,8 +59,14 @@ export async function enqueueCustomizationJob(lang: StrickerLanguage, weekly = f
   if (activeError) throw new Error(activeError.message);
   if (active) return active;
   const latest = await getCustomizationJob(lang);
-  if (latest?.status === "failed") {
-    if (weekly) return latest;
+  const start = new Date(); start.setUTCHours(0, 0, 0, 0); start.setUTCDate(start.getUTCDate() - start.getUTCDay());
+  if (weekly && latest?.status === "failed") {
+    // Keep the retry limit for this UTC week. An older failure must start a new
+    // capture below, rather than revive a checkpoint from an obsolete snapshot.
+    const failedAt = new Date(latest.finished_at ?? latest.created_at);
+    if (!Number.isFinite(failedAt.getTime()) || failedAt >= start) return latest;
+  }
+  if (latest?.status === "failed" && !weekly) {
     const { data, error } = await client.from("supplier_dataset_imports")
       .update({ status: "pending", finished_at: null, errors: [], raw_payload: { ...latest.raw_payload, attempts: 0, nextRunAt: null } })
       .eq("id", latest.id).eq("status", "failed")
@@ -69,7 +75,6 @@ export async function enqueueCustomizationJob(lang: StrickerLanguage, weekly = f
     return data;
   }
   if (weekly && latest?.status === "success" && latest.finished_at) {
-    const start = new Date(); start.setUTCHours(0, 0, 0, 0); start.setUTCDate(start.getUTCDate() - start.getUTCDay());
     if (new Date(latest.finished_at) >= start) return latest;
   }
   const { data, error } = await client.from("supplier_dataset_imports").insert({
